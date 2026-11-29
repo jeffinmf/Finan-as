@@ -348,14 +348,14 @@
     }
   }
 
-  function destOptions(md, current) {
+  function destOptions(md, current, newItem = true) {
     let o = `<option value="">Escolher item…</option>`;
     for (const [g, gname] of GROUPS) {
       for (const c of (md.cats || []).filter(x => x.group === g)) {
-        o += `<optgroup label="${esc(gname)} · ${esc(c.name)}">` + c.items.map(i => `<option value="item:${esc(i.id)}" ${current === 'item:' + i.id ? 'selected' : ''}>${esc(c.name)} › ${esc(i.name)}</option>`).join('') + `</optgroup>`;
+        o += `<optgroup label="${esc(gname)} · ${esc(c.name)}">` + c.items.map(i => `<option value="item:${esc(i.id)}" ${current === 'item:' + i.id ? 'selected' : ''}>${esc(c.name)} › ${esc(i.name)}</option>`).join('') + (newItem ? `<option value="newitem:${esc(c.id)}">＋ Novo item em ${esc(c.name)}…</option>` : '') + `</optgroup>`;
       }
     }
-    o += `<optgroup label="Outros destinos"><option value="split">Dividir com alguém…</option><option value="ter">É de outra pessoa…</option><option value="ignore" ${current === 'ignore' ? 'selected' : ''}>Ignorar (não é gasto)</option><option value="newitem">Criar item novo…</option></optgroup>`;
+    o += `<optgroup label="Outros destinos"><option value="split">Dividir com alguém…</option><option value="ter">É de outra pessoa…</option><option value="ignore" ${current === 'ignore' ? 'selected' : ''}>Ignorar (não é gasto)</option>${newItem ? '<option value="newitem">Criar item novo…</option>' : ''}</optgroup>`;
     return o;
   }
   const destKey = d => !d ? '' : d.kind === 'item' ? 'item:' + d.itemId : d.kind === 'ignore' ? 'ignore' : d.kind === 'split' ? 'split:' + d.itemId + ':' + d.person : 'ter:' + d.person;
@@ -601,7 +601,7 @@
       const pend = []; c.cats.forEach(x => x.items.forEach(i => { if (i.real == null && i.plan > 0) pend.push(i); }));
       const sel = S.lancar.item || '';
       form = `${pend.length ? `<div style="display:flex;flex-direction:column;gap:8px"><span class="small" style="font-weight:600">Ainda sem pagamento neste mês</span><div class="pills">${pend.slice(0, 14).map(i => `<button type="button" data-act="l-pick" data-id="${esc(i.id)}" class="${sel === i.id ? 'on' : ''}">${esc(i.name)}</button>`).join('')}</div></div>` : ''}
-        <label class="field">Item do orçamento<select name="item" required data-act="l-item">${destOptions(md, sel ? 'item:' + sel : '').replace(/<optgroup label="Outros destinos">[\s\S]*?<\/optgroup>/, '')}</select></label>
+        <label class="field">Item do orçamento<select name="item" required data-act="l-item">${destOptions(md, sel ? 'item:' + sel : '', false).replace(/<optgroup label="Outros destinos">[\s\S]*?<\/optgroup>/, '')}</select></label>
         <label class="field">Quanto você pagou?<input name="value" inputmode="decimal" placeholder="0,00" required value="${sel ? (() => { const f = findItem(md, sel); return f ? fmt(f.item.plan) : ''; })() : ''}"></label>
         <div class="row2"><label class="field">Data<input type="date" name="date" value="${today()}"></label>
         <label class="field">Pago com<select name="via"><option>Conta</option><option>Pix / dinheiro</option><option>Boleto</option><option>Cartão Sicredi</option><option>Cartão Sicoob</option></select></label></div>
@@ -715,7 +715,7 @@
         <form data-form="${m.type}" style="display:flex;flex-direction:column;gap:12px">
           ${line ? `<label class="field">Pessoa<input name="person" list="ppl" required><datalist id="ppl">${(settings().people || []).map(p => `<option value="${esc(p)}">`).join('')}</datalist></label>
             <label class="field">Descrição<input name="desc" value="${esc(line.desc)}"></label>` : terForm({})}
-          ${m.type === 'split' ? `<label class="field">Sua parte vai para o item<select name="item" required>${destOptions(md, '').replace(/<optgroup label="Outros destinos">[\s\S]*?<\/optgroup>/, '')}</select></label>
+          ${m.type === 'split' ? `<label class="field">Sua parte vai para o item<select name="item" required>${destOptions(md, '', false).replace(/<optgroup label="Outros destinos">[\s\S]*?<\/optgroup>/, '')}</select></label>
             <label class="field">Parte da outra pessoa (%)<input name="share" inputmode="decimal" value="50"></label>` : ''}
           <div class="acts"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button class="btn primary">Salvar</button></div>
         </form>`;
@@ -723,8 +723,8 @@
       const f = Store.get(S.fatKey);
       const md = monthDoc(f.month);
       body = `<h2>Criar item novo</h2><form data-form="newitem" style="display:flex;flex-direction:column;gap:12px">
-        <label class="field">Nome do item<input name="name" required></label>
-        <label class="field">Categoria<select name="cat">${(md.cats || []).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>
+        <label class="field">Nome do item<input name="name" required autofocus placeholder="Ex.: Roupas"></label>
+        <label class="field">Categoria<select name="cat">${(md.cats || []).map(c => `<option value="${esc(c.id)}" ${m.cat === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
         <label class="field">Plano do mês<input name="plan" inputmode="decimal" value="0,00"></label>
         <div class="acts"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button class="btn primary">Criar e usar</button></div></form>`;
     } else if (m.type === 'confirm') {
@@ -869,7 +869,7 @@
     if (a === 'fat-dest') {
       const v = el.value, id = el.dataset.id;
       if (v === 'split' || v === 'ter') { S.modal = { type: v, lineId: id }; render(); return; }
-      if (v === 'newitem') { S.modal = { type: 'newitem', lineId: id }; render(); return; }
+      if (v === 'newitem' || v.startsWith('newitem:')) { S.modal = { type: 'newitem', lineId: id, cat: v.slice(8) }; render(); return; }
       let dest = null;
       if (v.startsWith('item:')) dest = { kind: 'item', itemId: v.slice(5) };
       else if (v === 'ignore') dest = { kind: 'ignore' };
