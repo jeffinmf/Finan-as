@@ -38,7 +38,9 @@
   /* Calcula tudo de um mês.
      month: documento do mês; faturas: faturas confirmadas cujo orçamento é este mês */
   // Conta de terceiro não marcada como paga até o dia 15 do mês entra no seu orçamento neste item
-  const TER_ITEM = { cat: 'diversos', catName: 'Diversos', emoji: '🛒', id: 'diversos.gastos-de-terceiros', name: 'Gastos de terceiros', dia: 15 };
+  const TER_ITEM = { cat: 'diversos', catName: 'Diversos', emoji: '🛒', name: 'Terceiros', dia: 15 };
+  const slugP = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sem-nome';
+  const terItemId = person => `${TER_ITEM.cat}.terceiros-${slugP(person)}`;
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const terVenceu = (key, hoje) => !!key && (hoje || today()) > `${key}-${String(TER_ITEM.dia).padStart(2, '0')}`;
 
@@ -68,12 +70,16 @@
     let monthCats = month.cats || [];
     if (terVenceu(opts.key, opts.today)) {
       const late = terRows.filter(r => !r.paid && r.value > 0);
-      late.forEach(r => { r.noOrcamento = true; add(TER_ITEM.id, r.value, { kind: 'terceiro', ter: r, value: r.value }); });
-      if (late.length && !monthCats.some(c => (c.items || []).some(i => i.id === TER_ITEM.id))) {
+      const need = {};
+      late.forEach(r => { r.noOrcamento = true; const id = terItemId(r.person); need[id] = r.person; add(id, r.value, { kind: 'terceiro', ter: r, value: r.value }); });
+      if (late.length) {
         monthCats = monthCats.map(c => Object.assign({}, c, { items: (c.items || []).slice() }));
         let cat = monthCats.find(c => c.id === TER_ITEM.cat) || monthCats.find(c => (c.name || '').toLowerCase() === TER_ITEM.catName.toLowerCase());
         if (!cat) { cat = { id: TER_ITEM.cat, name: TER_ITEM.catName, emoji: TER_ITEM.emoji, group: 'variaveis', color: 'amber', items: [] }; monthCats.push(cat); }
-        cat.items.push({ id: TER_ITEM.id, name: TER_ITEM.name, plan: 0, auto: true });
+        for (const [id, person] of Object.entries(need)) {
+          const ex = monthCats.some(c => c.items.some(i => i.id === id));
+          if (!ex) cat.items.push({ id, name: `${TER_ITEM.name} · ${person}`, plan: 0, auto: true });
+        }
       }
     }
 
@@ -180,7 +186,7 @@
     return classes.map(c => ({ ...c, anterior: keys.includes(upto) ? prev[c.id] : saldo[c.id], atual: saldo[c.id] }));
   }
 
-  const api = { compute, TER_ITEM, terVenceu, terceiros, nextMonthFrom, parcelas, carteira, allItems, lineSplit, addMonths, monthLabel, monthShort, MES_CURTO, MES_NOME, r2 };
+  const api = { compute, TER_ITEM, terItemId, terVenceu, terceiros, nextMonthFrom, parcelas, carteira, allItems, lineSplit, addMonths, monthLabel, monthShort, MES_CURTO, MES_NOME, r2 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Model = api;
 })(typeof window !== 'undefined' ? window : globalThis);

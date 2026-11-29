@@ -277,7 +277,7 @@
     return `<div style="display:flex;flex-direction:column;gap:4px">
         <span class="muted tiny" style="font-weight:600">${esc(cat.emoji)} ${esc(cat.name)}</span>
         <h2 style="font-size:22px">${esc(it.name)}</h2>
-        <span class="muted small">${it.parc ? `Parcela ${it.parc.n} de ${it.parc.total} · termina em ${M.monthShort(M.addMonths(S.month, it.parc.total - it.parc.n))}` : 'Repete todo mês'}</span>
+        <span class="muted small">${it.auto ? 'Automático: contas não pagas até o dia ' + M.TER_ITEM.dia : it.parc ? `Parcela ${it.parc.n} de ${it.parc.total} · termina em ${M.monthShort(M.addMonths(S.month, it.parc.total - it.parc.n))}` : 'Repete todo mês'}</span>
       </div>
       <div class="row2"><div class="mini"><span class="muted tiny">Plano</span><b class="num">${fmt(it.plan)}</b></div><div class="mini"><span class="muted tiny">Realizado</span><b class="num ${it.real > it.plan * 1.02 ? 'over' : ''}">${it.real == null ? '—' : fmt(it.real)}</b></div></div>
       ${it.auto ? `<p class="note" style="margin:0">Item automático: contas de terceiros não marcadas como pagas até o dia ${M.TER_ITEM.dia}. Marque como pago em Contas de terceiros para tirar daqui.</p>` : ''}
@@ -545,7 +545,7 @@
       return 'https://wa.me/?text=' + encodeURIComponent(txt);
     };
     return monthNav('Contas de terceiros', `<button class="btn primary small" data-act="new-ter">${ic('plus', 16, 2.6)}Compra para alguém</button>`) + `
-      <p class="note" style="margin:0">Compras feitas no seu cartão para outras pessoas. Só entram no seu orçamento se não forem marcadas como pagas até o dia ${M.TER_ITEM.dia} do mês: aí vão para ${esc(M.TER_ITEM.catName)} › ${esc(M.TER_ITEM.name)}, com o nome de quem deve.</p>
+      <p class="note" style="margin:0">Compras feitas no seu cartão para outras pessoas. Só entram no seu orçamento se não forem marcadas como pagas até o dia ${M.TER_ITEM.dia} do mês: aí vão para ${esc(M.TER_ITEM.catName)}, num item com o nome de quem deve (ex.: ${esc(M.TER_ITEM.name)} · Ayanderson).</p>
       <section class="kpis kpis3">
         <div class="card kpi"><span class="l">Parcelas deste mês</span><b class="num">${brl(totMes)}</b></div>
         <div class="card kpi"><span class="l">A receber neste mês</span><b class="num" style="color:var(--primary)">${brl(aberto)}</b></div>
