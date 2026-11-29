@@ -41,7 +41,7 @@
     ajustes: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
     plus: 'M12 5v14M5 12h14', left: 'M15 6l-6 6 6 6', right: 'M9 6l6 6-6 6', check: 'M20 6L9 17l-5-5',
     warn: 'M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
-    more: 'M5 12h.01M12 12h.01M19 12h.01', x: 'M18 6L6 18M6 6l12 12', cloud: 'M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z'
+    more: 'M5 12h.01M12 12h.01M19 12h.01', x: 'M18 6L6 18M6 6l12 12', edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z', cloud: 'M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z'
   };
   const ic = (name, size = 20, sw = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name] || name}"></path></svg>`;
 
@@ -260,9 +260,10 @@
         <a class="btn ghost small" href="#/lancar?t=renda">Lançar renda recebida</a>
         <p class="note">Toque num item para ver o que entrou nele, mudar o plano ou lançar um pagamento.</p>`;
     }
+    const pen = (act, id, extra) => `<button class="icobtn" style="width:30px;height:30px;box-shadow:none" data-act="${act}" data-id="${esc(id)}"${extra || ''} aria-label="Dar nome / editar">${ic('edit', 14)}</button>`;
     const srcs = it.sources.map(s => s.kind === 'fatura'
-      ? `<div class="src"><span><span class="chip info" style="height:20px">${esc(s.bank)}</span> ${dmy(s.line.date)} ${esc(s.line.desc)}</span><b class="num">${fmt(s.value)}</b></div>`
-      : `<div class="src"><span>${s.entry.source === 'planilha' ? '<span class="chip gray" style="height:20px">planilha</span> ' : ''}${dmy(s.entry.date)} ${esc(s.entry.desc || 'Lançamento')}${s.entry.via ? ' · ' + esc(s.entry.via) : ''}</span><span style="display:flex;gap:6px;align-items:center"><b class="num">${fmt(s.value)}</b><button class="icobtn" style="width:30px;height:30px;box-shadow:none" data-act="del-entry" data-id="${esc(s.entry.id)}" aria-label="Apagar lançamento">${ic('x', 14)}</button></span></div>`).join('');
+      ? `<div class="src"><span title="${esc(s.line.desc)}"><span class="chip info" style="height:20px">${esc(s.bank)}</span> ${dmy(s.line.date)} ${s.line.note ? `<b>${esc(s.line.note)}</b> <span class="tiny muted">${esc(s.line.desc)}</span>` : esc(s.line.desc)}</span><span style="display:flex;gap:6px;align-items:center"><b class="num">${fmt(s.value)}</b>${pen('edit-fline', s.line.id, ` data-bank="${esc(s.bank)}"`)}</span></div>`
+      : `<div class="src"><span>${s.entry.source === 'planilha' ? '<span class="chip gray" style="height:20px">planilha</span> ' : ''}${s.entry.via ? `<span class="chip info" style="height:20px">${esc(s.entry.via)}</span> ` : ''}${dmy(s.entry.date)} ${s.entry.desc ? `<b>${esc(s.entry.desc)}</b>` : 'Lançamento'}</span><span style="display:flex;gap:6px;align-items:center"><b class="num">${fmt(s.value)}</b>${pen('edit-entry', s.entry.id)}<button class="icobtn" style="width:30px;height:30px;box-shadow:none" data-act="del-entry" data-id="${esc(s.entry.id)}" aria-label="Apagar lançamento">${ic('x', 14)}</button></span></div>`).join('');
     const hist = [];
     for (let i = 1; i <= 6; i++) {
       const k = M.addMonths(S.month, -i);
@@ -281,6 +282,7 @@
         <label class="field">Lançar pagamento<input name="value" inputmode="decimal" placeholder="0,00" required></label>
         <div class="row2"><label class="field">Data<input type="date" name="date" value="${today()}"></label>
         <label class="field">Pago com<select name="via"><option>Conta</option><option>Pix / dinheiro</option><option>Boleto</option><option>Cartão Sicredi</option><option>Cartão Sicoob</option></select></label></div>
+        <label class="field">Nome (opcional)<input name="desc" placeholder="ex.: aluguel da sala, material"></label>
         <div style="display:flex;gap:10px"><button type="button" class="btn ghost" style="flex:1" data-act="use-plan" data-v="${it.plan}">Usar o plano</button><button class="btn primary" style="flex:1">Salvar</button></div>
       </form>
       <div>${srcs || '<p class="note" style="margin:0">Nada lançado neste item ainda.</p>'}</div>
@@ -404,7 +406,7 @@
       </button>`;
       if (open) h += g.lines.map(l => `<div class="fln">
           <span class="d muted num">${dmy(l.date)}</span>
-          <span class="n">${esc(l.desc)}${l.why ? `<span class="tiny muted" style="display:block;font-weight:400">${esc(l.why)}</span>` : ''}</span>
+          <span class="n">${l.note ? `${esc(l.note)} <span class="tiny muted" style="font-weight:400">${esc(l.desc)}</span>` : esc(l.desc)} <button type="button" class="icobtn" style="width:24px;height:24px;box-shadow:none;display:inline-grid;vertical-align:middle" data-act="edit-fline" data-id="${esc(l.id)}" data-key="${esc(S.fatKey)}" aria-label="Dar nome à compra">${ic('edit', 12)}</button>${l.why ? `<span class="tiny muted" style="display:block;font-weight:400">${esc(l.why)}</span>` : ''}</span>
           <span class="p muted num">${l.parc ? l.parc.n + '/' + l.parc.total : ''}</span>
           <span class="muted cardcol">${esc(cardName(l.card))}</span>
           <span class="v num" style="text-align:right;font-weight:600">${fmt(l.value)}</span>
@@ -605,7 +607,7 @@
         <label class="field">Quanto você pagou?<input name="value" inputmode="decimal" placeholder="0,00" required value="${sel ? (() => { const f = findItem(md, sel); return f ? fmt(f.item.plan) : ''; })() : ''}"></label>
         <div class="row2"><label class="field">Data<input type="date" name="date" value="${today()}"></label>
         <label class="field">Pago com<select name="via"><option>Conta</option><option>Pix / dinheiro</option><option>Boleto</option><option>Cartão Sicredi</option><option>Cartão Sicoob</option></select></label></div>
-        <label class="field">Descrição (opcional)<input name="desc" placeholder="ex.: conta de luz"></label>`;
+        <label class="field">Nome (opcional)<input name="desc" placeholder="ex.: conta de luz"></label>`;
     } else if (t === 'renda') {
       form = `<p class="note" style="margin:0">Digite quanto entrou de fato. A previsão continua no orçamento para comparar.</p>` + (md.income || []).map(i => `<label class="field">${esc(i.name)} <span class="tiny muted" style="font-weight:500">previsto ${fmt(i.plan)}</span><input name="inc:${esc(i.id)}" inputmode="decimal" placeholder="${fmt(i.plan)}" value="${i.real != null ? fmt(i.real) : ''}"></label>`).join('') +
         `<label class="field">Outra entrada (nome)<input name="newname" placeholder="ex.: Restituição IR"></label><label class="field">Valor<input name="newval" inputmode="decimal" placeholder="0,00"></label>`;
@@ -727,6 +729,23 @@
         <label class="field">Categoria<select name="cat">${(md.cats || []).map(c => `<option value="${esc(c.id)}" ${m.cat === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
         <label class="field">Plano do mês<input name="plan" inputmode="decimal" value="0,00"></label>
         <div class="acts"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button class="btn primary">Criar e usar</button></div></form>`;
+    } else if (m.type === 'entry-edit') {
+      const e = ((monthDoc(S.month) || {}).entries || []).find(x => x.id === m.id) || {};
+      const vias = ['Conta', 'Pix / dinheiro', 'Boleto', 'Cartão Sicredi', 'Cartão Sicoob'];
+      if (e.via && !vias.includes(e.via)) vias.push(e.via);
+      body = `<h2>Editar lançamento</h2><form data-form="entry-edit" style="display:flex;flex-direction:column;gap:12px">
+        <label class="field">Nome<input name="desc" value="${esc(e.desc || '')}" placeholder="ex.: aluguel da sala" autofocus></label>
+        <label class="field">Valor<input name="value" inputmode="decimal" required value="${e.value != null ? fmt(e.value) : ''}"></label>
+        <div class="row2"><label class="field">Data<input type="date" name="date" value="${esc(e.date || today())}"></label>
+        <label class="field">Pago com<select name="via"><option value="">—</option>${vias.map(v => `<option ${e.via === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label></div>
+        <div class="acts"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button class="btn primary">Salvar</button></div></form>`;
+    } else if (m.type === 'fline-edit') {
+      const f = Store.get(m.key) || { lines: [] };
+      const l = f.lines.find(x => x.id === m.id) || {};
+      body = `<h2>Dar nome à compra</h2><p class="small muted" style="margin:0">${esc(l.desc || '')} · ${fmt(l.value || 0)} · ${dmy(l.date)}</p><form data-form="fline-edit" style="display:flex;flex-direction:column;gap:12px">
+        <label class="field">Nome<input name="note" value="${esc(l.note || '')}" placeholder="ex.: presente da Veve" autofocus></label>
+        <p class="note" style="margin:0">O nome da loja continua guardado. Deixe em branco para voltar a mostrar só a loja.</p>
+        <div class="acts"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button class="btn primary">Salvar</button></div></form>`;
     } else if (m.type === 'confirm') {
       body = `<h2>${esc(m.title)}</h2><p class="small" style="margin:0">${esc(m.text)}</p><div class="acts"><button class="btn ghost" data-act="close">Cancelar</button><button class="btn ${m.danger ? 'danger' : 'primary'}" data-act="confirm-yes">${esc(m.yes || 'Confirmar')}</button></div>`;
     } else if (m.type === 'pass') {
@@ -824,6 +843,8 @@
         monthKeys().filter(k => k >= S.month).forEach(k => editMonth(k, md => { md.cats.forEach(c => { c.items = c.items.filter(i => i.id !== id); }); md.entries = (md.entries || []).filter(x => x.itemId !== id); }));
         S.sel = null; toast('Item apagado.');
       }, true); return; }
+      case 'edit-entry': S.modal = { type: 'entry-edit', id: d.id }; break;
+      case 'edit-fline': S.modal = { type: 'fline-edit', id: d.id, key: d.key || ('fatura:' + d.bank + ':' + S.month) }; break;
       case 'del-entry': editMonth(S.month, md => { md.entries = md.entries.filter(x => x.id !== d.id); }); toast('Lançamento apagado.'); break;
       case 'open-fat': S.fatKey = d.key; S.fatOpen = { rev: true }; break;
       case 'fat-back': S.fatKey = null; break;
@@ -897,7 +918,7 @@
     const kind = form.dataset.form;
     if (kind === 'entry') {
       const v = parseNum(fd.value); if (v == null) return toast('Valor inválido.');
-      editMonth(S.month, md => { md.entries = md.entries || []; md.entries.push({ id: uid(), itemId: S.sel, value: v, date: fd.date || today(), desc: '', via: fd.via, source: 'manual' }); });
+      editMonth(S.month, md => { md.entries = md.entries || []; md.entries.push({ id: uid(), itemId: S.sel, value: v, date: fd.date || today(), desc: (fd.desc || '').trim(), via: fd.via, source: 'manual' }); });
       toast('Pagamento lançado.');
     } else if (kind === 'lancar') {
       const t = S.lancar.type;
@@ -964,6 +985,15 @@
         const v = parseNum(fd.value); if (v == null) return toast('Valor inválido.');
         addTerceiro(fd, v);
       }
+    } else if (kind === 'entry-edit') {
+      const v = parseNum(fd.value); if (v == null) return toast('Valor inválido.');
+      const id = S.modal.id;
+      editMonth(S.month, md => { const e = (md.entries || []).find(x => x.id === id); if (e) Object.assign(e, { desc: (fd.desc || '').trim(), value: v, date: fd.date || e.date, via: fd.via || '' }); });
+      toast('Lançamento atualizado.');
+    } else if (kind === 'fline-edit') {
+      const key = S.modal.key, f = Store.get(key);
+      if (f) { const x = clone(f); const l = x.lines.find(y => y.id === S.modal.id); if (l) { const n = (fd.note || '').trim(); if (n) l.note = n; else delete l.note; Store.put(key, x); } }
+      toast('Nome salvo.');
     } else if (kind === 'newitem') {
       const f = Store.get(S.fatKey);
       const id = fd.cat + '.' + slug(fd.name);
