@@ -67,18 +67,47 @@
     },
     async signOut() {
       await this.client.auth.signOut();
-      if (this.user) { ls.del(LS_CACHE + this.user.id); ls.del(LS_PENDING + this.user.id); }
+      if (this.ownerId) { ls.del(LS_CACHE + this.ownerId); ls.del(LS_PENDING + this.ownerId); }
       this.user = null; this.docs = {};
     },
 
     // Carrega tudo do usuário (são poucas dezenas de documentos)
+    // Dono dos dados: a própria conta, ou a conta que compartilhou as finanças com este e-mail
+    async resolveOwner() {
+      const LS_OWNER = 'fin.owner.' + this.user.id;
+      this.ownerId = ls.get(LS_OWNER) || this.user.id;
+      this.sharedFrom = null;
+      try {
+        const email = (this.user.email || '').toLowerCase();
+        const { data, error } = await this.client.from('shares').select('owner_id,member_email').eq('member_email', email).limit(1);
+        if (error) throw error;
+        this.ownerId = data && data.length ? data[0].owner_id : this.user.id;
+        ls.set(LS_OWNER, this.ownerId);
+      } catch (e) { console.warn('shares', e); }
+      this.shared = this.ownerId !== this.user.id;
+    },
+    async listShares() {
+      const { data, error } = await this.client.from('shares').select('member_email,created_at').eq('owner_id', this.user.id).order('created_at');
+      if (error) throw error;
+      return data;
+    },
+    async addShare(email) {
+      const { error } = await this.client.from('shares').insert({ owner_id: this.user.id, member_email: email.trim().toLowerCase() });
+      if (error) throw error;
+    },
+    async removeShare(email) {
+      const { error } = await this.client.from('shares').delete().eq('owner_id', this.user.id).eq('member_email', email);
+      if (error) throw error;
+    },
+
     async load() {
-      const uid = this.user.id;
+      await this.resolveOwner();
+      const uid = this.ownerId;
       this.docs = ls.get(LS_CACHE + uid) || {};
       this.pending = ls.get(LS_PENDING + uid) || {};
       for (const [k, v] of Object.entries(this.pending)) { if (v === null) delete this.docs[k]; else this.docs[k] = v; }
       try {
-        const { data, error } = await this.client.from('docs').select('key,data,updated_at');
+        const { data, error } = await this.client.from('docs').select('key,data,updated_at').eq('user_id', uid);
         if (error) throw error;
         const remote = {};
         data.forEach(r => { remote[r.key] = r.data; });
@@ -98,13 +127,13 @@
 
     subscribe() {
       if (this.channel) return;
-      this.channel = this.client.channel('docs-' + this.user.id)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'user_id=eq.' + this.user.id }, payload => {
+      this.channel = this.client.channel('docs-' + this.ownerId)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'user_id=eq.' + this.ownerId }, payload => {
           const row = payload.new && payload.new.key ? payload.new : payload.old;
           if (!row || !row.key || this.pending[row.key] !== undefined) return;
           if (payload.eventType === 'DELETE') delete this.docs[row.key];
           else this.docs[row.key] = payload.new.data;
-          ls.set(LS_CACHE + this.user.id, this.docs);
+          ls.set(LS_CACHE + this.ownerId, this.docs);
           this.emit('remote');
         })
         .subscribe();
@@ -128,9 +157,9 @@
       this.emit('local');
     },
     persistLocal() {
-      if (!this.user) return;
-      ls.set(LS_CACHE + this.user.id, this.docs);
-      ls.set(LS_PENDING + this.user.id, this.pending);
+      if (!this.user || !this.ownerId) return;
+      ls.set(LS_CACHE + this.ownerId, this.docs);
+      ls.set(LS_PENDING + this.ownerId, this.pending);
     },
     schedule() {
       clearTimeout(this.timer);
@@ -143,14 +172,14 @@
       if (!entries.length) { this.setStatus('ok'); return; }
       this.setStatus('saving');
       try {
-        const ups = entries.filter(([, v]) => v !== null).map(([key, data]) => ({ user_id: this.user.id, key, data, updated_at: new Date().toISOString() }));
+        const ups = entries.filter(([, v]) => v !== null).map(([key, data]) => ({ user_id: this.ownerId, key, data, updated_at: new Date().toISOString() }));
         const dels = entries.filter(([, v]) => v === null).map(([k]) => k);
         if (ups.length) {
           const { error } = await this.client.from('docs').upsert(ups, { onConflict: 'user_id,key' });
           if (error) throw error;
         }
         if (dels.length) {
-          const { error } = await this.client.from('docs').delete().in('key', dels);
+          const { error } = await this.client.from('docs').delete().eq('user_id', this.ownerId).in('key', dels);
           if (error) throw error;
         }
         for (const [k, v] of entries) if (this.pending[k] === v) delete this.pending[k];

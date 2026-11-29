@@ -662,9 +662,16 @@
             <button class="btn ghost" data-act="export">Baixar backup</button>
             <label class="btn ghost">Carregar backup ou dados iniciais<input type="file" accept=".json,application/json" class="sr" id="backupin"></label>
           </div>
+          <div class="card pad" style="display:flex;flex-direction:column;gap:10px" id="sharebox">
+            <h2>Compartilhar</h2>
+            ${Store.shared ? `<p class="note" style="margin:0">Você está usando as finanças compartilhadas com você. Tudo o que você lançar aparece para a outra pessoa também.</p>` : `
+            <p class="note" style="margin:0">Pessoas com estes e-mails veem e editam as mesmas finanças que você. Elas criam a própria conta no app com o e-mail cadastrado aqui.</p>
+            <div id="sharelist"><p class="muted small">Carregando…</p></div>
+            <form data-form="share" style="display:flex;gap:8px"><input class="inp" type="email" name="email" placeholder="e-mail da pessoa" required style="flex:1"><button class="btn primary">Adicionar</button></form>`}
+          </div>
           <div class="card pad" style="display:flex;flex-direction:column;gap:10px">
             <h2>Conta</h2>
-            <p class="small" style="margin:0">Conectado como <b>${esc(Store.user && Store.user.email)}</b></p>
+            <p class="small" style="margin:0">Conectado como <b>${esc(Store.user && Store.user.email)}</b>${Store.shared ? ' · usando finanças compartilhadas' : ''}</p>
             <p class="tiny muted" style="margin:0;word-break:break-all">Servidor: ${esc(cfg.url)}</p>
             <button class="btn ghost" data-act="change-pass">Trocar senha</button>
             <button class="btn danger" data-act="logout">Sair deste aparelho</button>
@@ -761,6 +768,11 @@
       drop.ondragleave = () => drop.classList.remove('over');
       drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) handlePdf(f); };
     }
+    const sl = $('#sharelist');
+    if (sl) Store.listShares().then(rows => {
+      if (!$('#sharelist')) return;
+      $('#sharelist').innerHTML = rows.length ? rows.map(r => `<div class="src"><span>${esc(r.member_email)}</span><button class="btn ghost small" data-act="del-share" data-e="${esc(r.member_email)}">Remover</button></div>`).join('') : '<p class="muted small" style="margin:0">Ninguém ainda.</p>';
+    }).catch(err => { if ($('#sharelist')) $('#sharelist').innerHTML = `<p class="small over">Não consegui ler: ${esc(err.message)}</p>`; });
     const bk = $('#backupin');
     if (bk) bk.onchange = async e => {
       const file = e.target.files[0]; if (!file) return;
@@ -842,6 +854,7 @@
         lnk.href = u; lnk.download = `financas-backup-${today()}.json`; document.body.appendChild(lnk); lnk.click(); lnk.remove();
         setTimeout(() => URL.revokeObjectURL(u), 1000); return;
       }
+      case 'del-share': ask('Parar de compartilhar?', `${d.e} deixa de ver e editar suas finanças.`, 'Remover', () => Store.removeShare(d.e).then(() => { toast('Compartilhamento removido.'); render(); }).catch(err => toast(err.message)), true); return;
       case 'change-pass': S.modal = { type: 'pass' }; break;
       case 'logout': ask('Sair deste aparelho?', 'Seus dados continuam guardados no servidor. Para voltar, é só entrar de novo com seu e-mail e senha.', 'Sair', async () => { await Store.signOut(); location.reload(); }); return;
       default: return;
@@ -967,6 +980,10 @@
       st.people = (fd.people || '').split(',').map(s => s.trim()).filter(Boolean);
       Store.put('settings', st);
       toast('Ajustes salvos.');
+    } else if (kind === 'share') {
+      const email = (fd.email || '').trim().toLowerCase();
+      if (Store.user && email === (Store.user.email || '').toLowerCase()) return toast('Esse é o seu próprio e-mail.');
+      Store.addShare(email).then(() => { toast('Compartilhado com ' + email + '.'); render(); }).catch(err => toast(/duplicate/i.test(err.message) ? 'Esse e-mail já está na lista.' : err.message));
     } else if (kind === 'pass') {
       Store.updatePassword(fd.p).then(() => toast('Senha trocada.')).catch(err => toast(err.message));
     }
