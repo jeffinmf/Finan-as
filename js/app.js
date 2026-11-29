@@ -71,7 +71,7 @@
   const monthDoc = k => Store.get('month:' + k);
   const monthKeys = () => Store.keys('month:').map(k => k.slice(6));
   const faturasOf = k => Store.keys('fatura:').filter(x => x.endsWith(':' + k)).map(x => Object.assign({ key: x }, Store.get(x)));
-  const comp = k => M.compute(monthDoc(k), faturasOf(k));
+  const comp = k => M.compute(monthDoc(k), faturasOf(k), { key: k });
   function saveMonth(k, doc) { Store.put('month:' + k, doc); }
   function editMonth(k, fn) { const d = clone(monthDoc(k)); fn(d); saveMonth(k, d); }
   function findItem(month, id) {
@@ -261,7 +261,9 @@
         <p class="note">Toque num item para ver o que entrou nele, mudar o plano ou lançar um pagamento.</p>`;
     }
     const pen = (act, id, extra) => `<button class="icobtn" style="width:30px;height:30px;box-shadow:none" data-act="${act}" data-id="${esc(id)}"${extra || ''} aria-label="Dar nome / editar">${ic('edit', 14)}</button>`;
-    const srcs = it.sources.map(s => s.kind === 'fatura'
+    const srcs = it.sources.map(s => s.kind === 'terceiro'
+      ? `<div class="src"><span><span class="chip over" style="height:20px">${esc(s.ter.person)}</span> ${esc(s.ter.desc)}${s.ter.parc ? ` <span class="tiny muted">${s.ter.parc.n}/${s.ter.parc.total}</span>` : ''} <span class="tiny muted">não paga até dia ${M.TER_ITEM.dia}</span></span><b class="num">${fmt(s.value)}</b></div>`
+      : s.kind === 'fatura'
       ? `<div class="src"><span title="${esc(s.line.desc)}"><span class="chip info" style="height:20px">${esc(s.bank)}</span> ${dmy(s.line.date)} ${s.line.note ? `<b>${esc(s.line.note)}</b> <span class="tiny muted">${esc(s.line.desc)}</span>` : esc(s.line.desc)}</span><span style="display:flex;gap:6px;align-items:center"><b class="num">${fmt(s.value)}</b>${pen('edit-fline', s.line.id, ` data-bank="${esc(s.bank)}"`)}</span></div>`
       : `<div class="src"><span>${s.entry.source === 'planilha' ? '<span class="chip gray" style="height:20px">planilha</span> ' : ''}${s.entry.via ? `<span class="chip info" style="height:20px">${esc(s.entry.via)}</span> ` : ''}${dmy(s.entry.date)} ${s.entry.desc ? `<b>${esc(s.entry.desc)}</b>` : 'Lançamento'}</span><span style="display:flex;gap:6px;align-items:center"><b class="num">${fmt(s.value)}</b>${pen('edit-entry', s.entry.id)}<button class="icobtn" style="width:30px;height:30px;box-shadow:none" data-act="del-entry" data-id="${esc(s.entry.id)}" aria-label="Apagar lançamento">${ic('x', 14)}</button></span></div>`).join('');
     const hist = [];
@@ -278,7 +280,8 @@
         <span class="muted small">${it.parc ? `Parcela ${it.parc.n} de ${it.parc.total} · termina em ${M.monthShort(M.addMonths(S.month, it.parc.total - it.parc.n))}` : 'Repete todo mês'}</span>
       </div>
       <div class="row2"><div class="mini"><span class="muted tiny">Plano</span><b class="num">${fmt(it.plan)}</b></div><div class="mini"><span class="muted tiny">Realizado</span><b class="num ${it.real > it.plan * 1.02 ? 'over' : ''}">${it.real == null ? '—' : fmt(it.real)}</b></div></div>
-      <form data-form="entry" style="display:flex;flex-direction:column;gap:10px">
+      ${it.auto ? `<p class="note" style="margin:0">Item automático: contas de terceiros não marcadas como pagas até o dia ${M.TER_ITEM.dia}. Marque como pago em Contas de terceiros para tirar daqui.</p>` : ''}
+      <form data-form="entry" style="display:${it.auto ? 'none' : 'flex'};flex-direction:column;gap:10px">
         <label class="field">Lançar pagamento<input name="value" inputmode="decimal" placeholder="0,00" required></label>
         <div class="row2"><label class="field">Data<input type="date" name="date" value="${today()}"></label>
         <label class="field">Pago com<select name="via"><option>Conta</option><option>Pix / dinheiro</option><option>Boleto</option><option>Cartão Sicredi</option><option>Cartão Sicoob</option></select></label></div>
@@ -287,7 +290,7 @@
       </form>
       <div>${srcs || '<p class="note" style="margin:0">Nada lançado neste item ainda.</p>'}</div>
       ${hist.length ? `<div style="display:flex;flex-direction:column;gap:6px"><span class="tiny muted" style="font-weight:600">Últimos meses</span><div class="pills">${hist.join('')}</div></div>` : ''}
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost small" data-act="edit-item">Editar item e plano</button><button class="btn ghost small" data-act="close-item">Fechar</button></div>`;
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${it.auto ? '' : '<button class="btn ghost small" data-act="edit-item">Editar item e plano</button>'}<button class="btn ghost small" data-act="close-item">Fechar</button></div>`;
   }
 
   /* ---------- Fatura ---------- */
@@ -381,7 +384,7 @@
     const glist = Object.values(groups).sort((a, b) => order[a.kind] - order[b.kind] || b.v - a.v);
     let orc = 0, ter = 0, rev = 0, nRev = 0, nOrc = 0;
     f.lines.forEach(l => { const s = M.lineSplit(l); orc += s.own; ter += s.ter; if (!l.dest) { rev += l.value; nRev++; } else if (s.own) nOrc++; });
-    const c = M.compute(monthDoc(f.month), faturasOf(f.month).map(x => x.key === S.fatKey ? Object.assign({}, x, { status: 'confirmed' }) : x));
+    const c = M.compute(monthDoc(f.month), faturasOf(f.month).map(x => x.key === S.fatKey ? Object.assign({}, x, { status: 'confirmed' }) : x), { key: f.month });
     const planOf = id => { let p = null; c.cats.forEach(x => x.items.forEach(i => { if (i.id === id) p = i; })); return p; };
 
     const rowsHtml = glist.map(g => {
@@ -529,7 +532,7 @@
   function viewTerceiros() {
     const md = monthDoc(S.month);
     if (!md) return monthNav('Contas de terceiros') + noMonth();
-    const rows = M.terceiros(md, faturasOf(S.month));
+    const rows = comp(S.month).terceiros;
     let totMes = 0, aberto = 0, fut = 0;
     const per = {};
     rows.forEach(r => {
@@ -542,7 +545,7 @@
       return 'https://wa.me/?text=' + encodeURIComponent(txt);
     };
     return monthNav('Contas de terceiros', `<button class="btn primary small" data-act="new-ter">${ic('plus', 16, 2.6)}Compra para alguém</button>`) + `
-      <p class="note" style="margin:0">Compras feitas no seu cartão para outras pessoas. Não entram no orçamento: servem para saber quem te deve.</p>
+      <p class="note" style="margin:0">Compras feitas no seu cartão para outras pessoas. Só entram no seu orçamento se não forem marcadas como pagas até o dia ${M.TER_ITEM.dia} do mês: aí vão para ${esc(M.TER_ITEM.catName)} › ${esc(M.TER_ITEM.name)}, com o nome de quem deve.</p>
       <section class="kpis kpis3">
         <div class="card kpi"><span class="l">Parcelas deste mês</span><b class="num">${brl(totMes)}</b></div>
         <div class="card kpi"><span class="l">A receber neste mês</span><b class="num" style="color:var(--primary)">${brl(aberto)}</b></div>
@@ -550,7 +553,7 @@
       </section>
       <section class="split">
         <div class="card" style="overflow:hidden"><div class="scroll"><table class="ptable"><thead><tr><th>Compra</th><th>Pessoa</th><th class="r">Valor</th><th>Parcela</th><th class="r">Restante</th><th></th></tr></thead><tbody>
-          ${rows.map(r => `<tr><td><b>${esc(r.desc)}</b>${r.fromFatura ? ' <span class="chip info" style="height:20px">fatura</span>' : ''}${r.split ? ' <span class="chip gray" style="height:20px">dividida</span>' : ''}</td><td>${esc(r.person)}</td><td class="r num">${fmt(r.value)}</td><td class="num">${r.parc ? r.parc.n + '/' + r.parc.total : '—'}</td><td class="r num">${fmt(r.restante)}</td>
+          ${rows.map(r => `<tr><td><b>${esc(r.desc)}</b>${r.fromFatura ? ' <span class="chip info" style="height:20px">fatura</span>' : ''}${r.split ? ' <span class="chip gray" style="height:20px">dividida</span>' : ''}${r.noOrcamento ? ' <span class="chip over" style="height:20px">no seu orçamento</span>' : ''}</td><td>${esc(r.person)}</td><td class="r num">${fmt(r.value)}</td><td class="num">${r.parc ? r.parc.n + '/' + r.parc.total : '—'}</td><td class="r num">${fmt(r.restante)}</td>
             <td style="white-space:nowrap"><button class="btn small ${r.paid ? 'ghost' : 'primary'}" data-act="ter-paid" data-id="${esc(r.id)}">${r.paid ? '✓ Pago' : 'Marcar pago'}</button>${!r.fromFatura || !String(r.id).startsWith('f:') ? ` <button class="icobtn" style="width:32px;height:32px;box-shadow:none" data-act="ter-del" data-id="${esc(r.id)}" aria-label="Apagar">${ic('x', 14)}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Nada neste mês.</td></tr>'}
         </tbody></table></div></div>
         <div class="card pad"><h2>Por pessoa</h2>
