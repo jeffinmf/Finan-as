@@ -231,3 +231,25 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   .ptable { font-size: 13px; }
   .ptable th, .ptable td { padding: 8px 6px; }
 }
+
+/* ---------- preços ---------- */
+.scanbox { position: fixed; inset: 0; background: rgba(10,11,22,.92); z-index: 70; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.scanin { position: relative; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.scanin video { width: 100%; max-height: 70vh; border-radius: 20px; background: #000; object-fit: cover; aspect-ratio: 3 / 4; }
+.scanv { position: relative; width: 100%; border-radius: 20px; overflow: hidden; }
+.scanframe { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+.scanframe::after { content: ''; width: 62%; aspect-ratio: 1; border: 3px solid rgba(255,255,255,.9); border-radius: 18px; box-shadow: 0 0 0 999px rgba(0,0,0,.25); }
+.scantxt { color: #fff; margin: 0; font-weight: 600; text-align: center; }
+@media (max-width: 700px) { .hide-m2 { display: none; } }
+.split2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+@media (max-width: 700px) { .split2 { grid-template-columns: 1fr; gap: 14px; } }
+.prbtns { display: flex; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 700px) { .prbtns { width: 100%; } .prbtns > * { flex: 1 1 auto; padding: 0 10px; } }
+.nrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 12px 22px; border-top: 1px solid var(--line); align-items: center; }
+.nrow:first-child { border-top: 0; }
+.nmain { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.nside { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; }
+.nsug { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--warn-soft); color: #78350F; padding: 8px 10px; border-radius: 12px; }
+.nsug .btn { min-height: 30px; }
+.linkbtn { border: 0; background: none; color: var(--primary); padding: 2px 0; cursor: pointer; font-weight: 600; }
+@media (max-width: 700px) { .nrow { padding: 12px 14px; } }

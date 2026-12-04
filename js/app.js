@@ -38,6 +38,7 @@
     investimentos: 'M3 17l6-6 4 4 8-8M15 7h6v6',
     terceiros: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9',
     ano: 'M4 20V10M10 20V4M16 20v-8M2 20h20',
+    precos: 'M3 3h2l2.4 12.2a2 2 0 0 0 2 1.6h8.3a2 2 0 0 0 2-1.5L21 8H6M10 21h.01M18 21h.01',
     ajustes: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
     plus: 'M12 5v14M5 12h14', left: 'M15 6l-6 6 6 6', right: 'M9 6l6 6-6 6', check: 'M20 6L9 17l-5-5',
     warn: 'M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
@@ -47,7 +48,7 @@
 
   const NAV = [
     ['painel', 'Painel'], ['orcamento', 'Orçamento'], ['fatura', 'Importar fatura'], ['parcelas', 'Parcelas'],
-    ['investimentos', 'Investimentos'], ['terceiros', 'Contas de terceiros'], ['ano', 'Visão anual'], ['ajustes', 'Ajustes']
+    ['investimentos', 'Investimentos'], ['terceiros', 'Contas de terceiros'], ['precos', 'Preços'], ['ano', 'Visão anual'], ['ajustes', 'Ajustes']
   ];
 
   /* ---------- estado ---------- */
@@ -60,6 +61,7 @@
     fatKey: null,    // fatura aberta
     fatOpen: { rev: true },
     lancar: { type: 'despesa' },
+    pr: { q: '', prod: null, nota: null, msg: null, busy: false },
     year: null,
     modal: null,
     remember: true
@@ -97,7 +99,7 @@
         ${tab('painel', 'Painel')}${tab('orcamento', 'Orçamento')}
         <a href="#/lancar" class="plus" aria-label="Lançar">${ic('plus', 26, 2.6)}</a>
         ${tab('fatura', 'Fatura')}
-        <button data-act="menu" class="${['parcelas', 'investimentos', 'terceiros', 'ano', 'ajustes'].includes(S.route) ? 'on' : ''}">${ic('more', 22, 3)}Mais</button>
+        <button data-act="menu" class="${['parcelas', 'investimentos', 'terceiros', 'precos', 'ano', 'ajustes'].includes(S.route) ? 'on' : ''}">${ic('more', 22, 3)}Mais</button>
       </nav>
     </div>${S.modal ? modalHtml() : ''}`;
   }
@@ -686,6 +688,347 @@
   }
 
   /* ---------- janelas (modal) ---------- */
+  /* ---------- Preços de supermercado ---------- */
+  const P = window.Precos;
+  const pct = v => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+  const fmt3 = v => v == null ? '—' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 3 : 2 });
+  const notaKeys = () => Store.keys('nota:');
+  const notas = () => notaKeys().map(k => Store.get(k)).filter(Boolean);
+  const catalog = () => { const c = Store.get('produtos') || {}; return { prods: c.prods || {}, alias: c.alias || {} }; };
+  const SIT = { caro: ['over', 'Caro'], barato: ['ok', 'Barato'], normal: ['gray', 'Normal'] };
+  const sitChip = s => s ? `<span class="chip ${SIT[s][0]}">${SIT[s][1]}</span>` : '<span class="chip info">Primeira vez</span>';
+  const varTxt = v => v == null ? '<span class="muted">—</span>' : `<span class="num ${v > 0.005 ? 'over' : v < -0.005 ? 'ok' : 'muted'}" style="font-weight:700">${pct(v)}</span>`;
+  const unTxt = u => ({ UN: 'un', UND: 'un', KG: 'kg', LT: 'L', L: 'L', PC: 'pc', PCT: 'pct', CX: 'cx', DZ: 'dz', BD: 'bd', FD: 'fd' }[u] || String(u || '').toLowerCase());
+
+  function viewPrecos() {
+    const pr = S.pr;
+    if (pr.nota && Store.get('nota:' + pr.nota)) return notaView(Store.get('nota:' + pr.nota));
+    const cat = catalog();
+    const all = notas();
+    const H = P.history(cat, all);
+    if (pr.prod && H[pr.prod]) return prodView(H[pr.prod], cat, all);
+    const month = S.month;
+    const mNotas = all.filter(n => P.monthOf(n.data) === month).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+    const gasto = M.r2(mNotas.reduce((s, n) => s + (n.total || 0), 0));
+    const bk = P.basket(H, month);
+    const rows = Object.values(H).map(h => Object.assign({ h }, P.status(h, month)));
+    const q = P.normName(pr.q || '');
+    const shown = rows.filter(r => !q || P.normName(r.h.nome).includes(q) || r.h.buys.some(b => P.normName(b.nome).includes(q)))
+      .sort((a, b) => (!!b.cur - !!a.cur) || a.h.nome.localeCompare(b.h.nome));
+    const altas = rows.filter(r => r.varPrev != null && r.varPrev > 0.005).sort((a, b) => b.varPrev - a.varPrev).slice(0, 5);
+    const baixas = rows.filter(r => r.varPrev != null && r.varPrev < -0.005).sort((a, b) => a.varPrev - b.varPrev).slice(0, 5);
+    const mv = (r) => `<button class="alert" style="border:0;width:100%;text-align:left;cursor:pointer;font:inherit" data-act="pr-prod" data-id="${esc(r.h.id)}"><span style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1"><b class="small">${esc(r.h.nome)}</b><span class="tiny muted">${brl(r.prev.avg)} → ${brl(r.price)} / ${unTxt(r.h.un)}</span></span>${varTxt(r.varPrev)}</button>`;
+
+    return monthNav('Preços') + importCard() + `
+      <section class="kpis">
+        <div class="card kpi"><span class="l">Gasto em mercado</span><b class="num">${brl(gasto)}</b><span class="tiny muted">${mNotas.length} nota${mNotas.length === 1 ? '' : 's'} no mês</span></div>
+        <div class="card kpi"><span class="l">Sua cesta vs mês anterior</span><b>${bk.v == null ? '—' : varTxt(bk.v)}</b><span class="tiny muted">${bk.n ? `${bk.n} produto${bk.n > 1 ? 's' : ''} comparado${bk.n > 1 ? 's' : ''}` : 'precisa de 2 meses de notas'}</span></div>
+        <div class="card kpi"><span class="l">Subiram</span><b class="num over">${bk.up}</b><span class="tiny muted">produtos mais caros</span></div>
+        <div class="card kpi"><span class="l">Caíram</span><b class="num ok">${bk.down}</b><span class="tiny muted">produtos mais baratos</span></div>
+      </section>
+      ${altas.length || baixas.length ? `<section class="split2">
+        <div class="card pad" style="display:flex;flex-direction:column;gap:10px"><h2>Maiores altas</h2>${altas.map(mv).join('') || '<p class="muted small">Nenhum produto subiu.</p>'}</div>
+        <div class="card pad" style="display:flex;flex-direction:column;gap:10px"><h2>Maiores quedas</h2>${baixas.map(mv).join('') || '<p class="muted small">Nenhum produto caiu.</p>'}</div>
+      </section>` : ''}
+      <section class="card" style="overflow:hidden">
+        <div class="pad" style="padding-bottom:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h2 style="flex:1">Produtos</h2>
+          <input class="inp" style="max-width:280px;flex:1 1 180px" type="search" name="prq" data-act="pr-q" placeholder="Buscar produto…" value="${esc(pr.q || '')}"></div>
+        ${shown.length ? `<div class="scroll"><table class="ptable"><thead><tr><th>Produto</th><th class="r">Neste mês</th><th class="r hide-m2">Mês anterior</th><th class="r">Variação</th><th class="r hide-m2">Referência</th><th>Situação</th></tr></thead><tbody>
+          ${shown.slice(0, 300).map(r => `<tr style="cursor:pointer" data-act="pr-prod" data-id="${esc(r.h.id)}">
+            <td><b>${esc(r.h.nome)}</b><div class="tiny muted">último: ${brl(r.h.last.vu)}/${unTxt(r.h.un)} · ${dmy(r.h.last.data)} · ${esc(shortLoja(r.h.last.loja))}</div></td>
+            <td class="r num">${r.cur ? brl(r.price) : '<span class="muted">—</span>'}</td>
+            <td class="r num hide-m2">${r.prev ? brl(r.prev.avg) : '<span class="muted">—</span>'}</td>
+            <td class="r">${varTxt(r.varPrev)}</td>
+            <td class="r num hide-m2">${r.refVal != null ? brl(r.refVal) : '<span class="muted">—</span>'}</td>
+            <td>${r.cur ? sitChip(r.sit) : '<span class="tiny muted">não comprou</span>'}</td></tr>`).join('')}
+          </tbody></table></div>` : `<p class="empty">${all.length ? 'Nenhum produto encontrado.' : 'Importe a primeira nota de supermercado para começar o histórico.'}</p>`}
+      </section>
+      <section class="card" style="overflow:hidden">
+        <div class="pad" style="padding-bottom:8px"><h2>Notas de ${M.monthLabel(month)}</h2></div>
+        ${mNotas.length ? `<table class="ptable"><tbody>${mNotas.map(n => `<tr style="cursor:pointer" data-act="pr-nota" data-id="${esc(n.chave)}"><td>${dmy(n.data)}</td><td><b>${esc(shortLoja(n.loja))}</b><div class="tiny muted">${n.itens.length} ${n.itens.length === 1 ? 'item' : 'itens'}</div></td><td class="r num">${brl(n.total)}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Nenhuma nota neste mês.</p>'}
+      </section>
+      <p class="note">Como ler: "Variação" compara o preço médio do mês com o do último mês em que você comprou o produto. "Referência" é o preço típico dos últimos 6 meses com compra; acima dela 8% ou mais o produto aparece como <b>Caro</b>, 5% ou mais abaixo como <b>Barato</b>. Preços de produtos a granel são por kg.</p>`;
+  }
+  const shortLoja = s => { s = String(s || '').replace(/\b(LTDA|EIRELI|ME|EPP|S\/?A|COMERCIO DE ALIMENTOS|COMERCIO|DE|E)\b\.?/gi, ' ').replace(/\s+/g, ' ').trim(); return s.length > 34 ? s.slice(0, 32) + '…' : s; };
+
+  function importCard() {
+    const pr = S.pr;
+    return `<section class="card pad" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <h2 style="flex:1;min-width:200px">Importar nota do supermercado</h2><div class="prbtns">
+        <button class="btn primary" data-act="pr-scan" ${pr.busy ? 'disabled' : ''}>${ic('M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8h3v3H7zM14 8h3v3h-3zM7 14h3v3H7zM14 14h3v3h-3z', 18)}Ler QR code</button>
+        <label class="btn ghost" ${pr.busy ? 'style="opacity:.5;pointer-events:none"' : ''}>Foto do QR<input type="file" accept="image/*" id="prfoto" class="sr"></label>
+        <label class="btn ghost" ${pr.busy ? 'style="opacity:.5;pointer-events:none"' : ''}>XML<input type="file" accept=".xml,text/xml,application/xml" id="prxml" class="sr"></label>
+      </div></div>
+      <form data-form="pr-link" style="display:flex;gap:8px"><input class="inp" style="flex:1;min-width:0" name="link" placeholder="ou cole aqui o link do QR code da nota" autocomplete="off"><button class="btn ghost" ${pr.busy ? 'disabled' : ''}>Buscar</button></form>
+      ${pr.msg ? `<div class="banner ${pr.msg[0]}">${pr.msg[1]}</div>` : ''}
+    </section>`;
+  }
+
+  function chart(h) {
+    const ks = h.mkeys.slice(-12);
+    if (ks.length < 2) return '';
+    const W = 640, Hh = 180, pl = 54, pr_ = 12, pt = 12, pb = 28;
+    const vals = ks.flatMap(k => [h.months[k].min, h.months[k].max]);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo < 0.01) { hi += 0.5; lo = Math.max(0, lo - 0.5); }
+    const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+    const x = i => pl + (W - pl - pr_) * (ks.length === 1 ? 0.5 : i / (ks.length - 1));
+    const y = v => pt + (Hh - pt - pb) * (1 - (v - lo) / (hi - lo));
+    const band = ks.map((k, i) => `${x(i)},${y(h.months[k].max)}`).join(' ') + ' ' + ks.map((k, i) => `${x(i)},${y(h.months[k].min)}`).reverse().join(' ');
+    const line = ks.map((k, i) => `${i ? 'L' : 'M'}${x(i)},${y(h.months[k].avg)}`).join('');
+    const ticks = [lo + pad, (lo + hi) / 2, hi - pad];
+    return `<svg viewBox="0 0 ${W} ${Hh}" style="width:100%;height:auto;max-height:260px" role="img" aria-label="Preço médio por mês">
+      ${ticks.map(t => `<line x1="${pl}" x2="${W - pr_}" y1="${y(t)}" y2="${y(t)}" stroke="#E6E8F0"/><text x="${pl - 8}" y="${y(t) + 4}" font-size="10" text-anchor="end" fill="#6B7088">${fmt(t)}</text>`).join('')}
+      <polygon points="${band}" fill="#E0E7FF" opacity=".8"/>
+      <path d="${line}" fill="none" stroke="#4338CA" stroke-width="2.5" stroke-linejoin="round"/>
+      ${ks.map((k, i) => `<circle cx="${x(i)}" cy="${y(h.months[k].avg)}" r="4" fill="#4338CA"><title>${M.monthShort(k)}: ${brl(h.months[k].avg)}</title></circle><text x="${x(i)}" y="${Hh - 8}" font-size="10" text-anchor="${i === 0 ? 'start' : i === ks.length - 1 ? 'end' : 'middle'}" fill="#6B7088">${M.monthShort(k).replace('/20', '/')}</text>`).join('')}
+    </svg>`;
+  }
+
+  function prodView(h, cat, all) {
+    const st = P.status(h, h.mkeys[h.mkeys.length - 1]);
+    const ks = h.mkeys.slice().reverse();
+    const lojas = {};
+    h.buys.slice(-30).forEach(b => { const l = shortLoja(b.loja) || '—'; (lojas[l] = lojas[l] || []).push(b.vu); });
+    const lojaRows = Object.entries(lojas).map(([l, v]) => [l, v.reduce((s, x) => s + x, 0) / v.length, v.length]).sort((a, b) => a[1] - b[1]);
+    const names = [...new Set(h.buys.map(b => b.nome))];
+    const others = Object.entries(cat.prods).filter(([id]) => id !== h.id).map(([id, p]) => [id, p.nome, P.similar(p.nome, h.nome)]).sort((a, b) => b[2] - a[2] || a[1].localeCompare(b[1]));
+    return `<header class="top"><button class="icobtn" data-act="pr-back" aria-label="Voltar">${ic('left', 18, 2.2)}</button>
+        <div class="mtitle" style="flex:1"><span class="tiny muted" style="font-weight:700;text-transform:uppercase;letter-spacing:.04em">Produto</span><h1>${esc(h.nome)}</h1></div>
+        <button class="btn ghost small" data-act="pr-rename" data-id="${esc(h.id)}">${ic('edit', 16)}Renomear</button></header>
+      <section class="kpis">
+        <div class="card kpi"><span class="l">Último preço</span><b class="num">${brl(h.last.vu)}<span class="tiny muted">/${unTxt(h.un)}</span></b><span class="tiny muted">${dmy(h.last.data)} · ${esc(shortLoja(h.last.loja))}</span></div>
+        <div class="card kpi"><span class="l">Vs mês anterior</span><b>${varTxt(st.varPrev)}</b><span class="tiny muted">${st.prev ? 'antes: ' + brl(st.prev.avg) : 'sem mês anterior'}</span></div>
+        <div class="card kpi"><span class="l">Referência (6 meses)</span><b class="num">${st.refVal != null ? brl(st.refVal) : '—'}</b><span class="tiny muted">${st.varRef != null ? pct(st.varRef) + ' agora' : 'ainda sem histórico'}</span></div>
+        <div class="card kpi"><span class="l">Situação</span><b>${sitChip(st.sit)}</b><span class="tiny muted">${h.buys.length} compra${h.buys.length > 1 ? 's' : ''}</span></div>
+      </section>
+      ${h.mkeys.length > 1 ? `<section class="card pad"><h2 style="margin-bottom:8px">Preço médio por mês</h2>${chart(h)}<p class="tiny muted" style="margin:4px 0 0">A faixa clara vai do menor ao maior preço pago no mês.</p></section>` : ''}
+      <section class="split">
+        <div class="card" style="overflow:hidden"><div class="pad" style="padding-bottom:8px"><h2>Mês a mês</h2></div>
+          <div class="scroll"><table class="ptable"><thead><tr><th>Mês</th><th class="r">Média</th><th class="r">Menor</th><th class="r">Maior</th><th class="r">Variação</th></tr></thead><tbody>
+          ${ks.map((k, i) => { const x = h.months[k], p = ks[i + 1] ? h.months[ks[i + 1]] : null; return `<tr><td>${M.monthLabel(k)}</td><td class="r num"><b>${brl(x.avg)}</b></td><td class="r num">${brl(x.min)}</td><td class="r num">${brl(x.max)}</td><td class="r">${varTxt(p ? x.avg / p.avg - 1 : null)}</td></tr>`; }).join('')}
+          </tbody></table></div></div>
+        <div class="card pad" style="display:flex;flex-direction:column;gap:6px"><h2>Por supermercado</h2>
+          ${lojaRows.map(([l, v, n], i) => `<div class="src"><span>${i === 0 && lojaRows.length > 1 ? '🏆 ' : ''}${esc(l)} <span class="tiny muted">(${n})</span></span><b class="num">${brl(v)}</b></div>`).join('')}
+          <p class="tiny muted" style="margin:6px 0 0">Média das últimas compras em cada loja.</p></div>
+      </section>
+      <section class="card" style="overflow:hidden"><div class="pad" style="padding-bottom:8px"><h2>Compras</h2></div>
+        <div class="scroll"><table class="ptable"><thead><tr><th>Data</th><th>Loja</th><th>Como veio na nota</th><th class="r">Qtd</th><th class="r">Preço</th></tr></thead><tbody>
+        ${h.buys.slice().reverse().slice(0, 40).map(b => `<tr style="cursor:pointer" data-act="pr-nota" data-id="${esc(b.nota)}"><td>${dmy(b.data)}/${(b.data || '').slice(2, 4)}</td><td>${esc(shortLoja(b.loja))}</td><td class="small muted">${esc(b.nome)}</td><td class="r num">${fmt3(b.qtd)} ${unTxt(b.un)}</td><td class="r num"><b>${brl(b.vu)}</b></td></tr>`).join('')}
+        </tbody></table></div></section>
+      <section class="card pad" style="display:flex;flex-direction:column;gap:10px">
+        <h2>É o mesmo produto que outro?</h2>
+        <p class="small muted" style="margin:0">Cada supermercado escreve o nome de um jeito. Se este produto já existe com outro nome, junte os dois para o histórico ficar num lugar só. Nomes já ligados a ele: ${names.map(n => `<span class="chip gray" style="margin:2px">${esc(n)}</span>`).join('')}</p>
+        <form data-form="pr-merge" style="display:flex;gap:8px;flex-wrap:wrap"><input type="hidden" name="from" value="${esc(h.id)}">
+          <select class="inp" name="to" style="flex:1;min-width:200px" required><option value="">Juntar com…</option>${others.map(([id, n, s]) => `<option value="${esc(id)}">${esc(n)}${s >= 0.5 ? ' (parecido)' : ''}</option>`).join('')}</select>
+          <button class="btn ghost">Juntar</button></form>
+      </section>`;
+  }
+
+  function notaView(n) {
+    const cat = catalog();
+    const others = notas().filter(x => x.chave !== n.chave);
+    const H = P.history(cat, others);
+    const novos = n.itens.filter(it => it.sug && cat.prods[it.sug]).length;
+    return `<header class="top"><button class="icobtn" data-act="pr-back" aria-label="Voltar">${ic('left', 18, 2.2)}</button>
+        <div class="mtitle" style="flex:1"><span class="tiny muted" style="font-weight:700;text-transform:uppercase;letter-spacing:.04em">Nota de ${dmy(n.data)}/${(n.data || '').slice(0, 4)}</span><h1>${esc(shortLoja(n.loja) || 'Supermercado')}</h1></div>
+        <b class="num" style="font-size:20px">${brl(n.total)}</b></header>
+      ${novos ? `<div class="banner warn">${ic('warn', 18)} ${novos} produto${novos > 1 ? 's' : ''} parece${novos > 1 ? 'm' : ''} com algum que você já tem. Confira abaixo e toque em "Juntar" se for o mesmo.</div>` : ''}
+      <section class="card" style="overflow:hidden">
+        ${n.itens.map((it, i) => {
+          const p = cat.prods[it.p];
+          const j = P.judge(H[it.p], it.vu, n.data);
+          const sug = it.sug && cat.prods[it.sug];
+          return `<div class="nrow">
+            <div class="nmain"><b class="small">${esc(p ? p.nome : it.nome)}</b>${p && P.normName(p.nome) !== P.normName(it.nome) ? `<span class="tiny muted">${esc(it.nome)}</span>` : ''}
+              <span class="tiny muted num">${fmt3(it.qtd)} ${unTxt(it.un)} × <b style="color:var(--ink)">${brl(it.vu)}</b> = ${brl(it.vt)}</span></div>
+            <div class="nside">${j ? `${sitChip(j.sit)}<span class="tiny muted num">${pct(j.v)} vs ${brl(j.ref)}</span>` : '<span class="chip info">Primeira vez</span>'}
+              <button class="linkbtn tiny" data-act="pr-prod" data-id="${esc(it.p)}">ver histórico</button></div>
+            ${sug ? `<div class="nsug tiny"><span>Parece com <b>${esc(sug.nome)}</b>. É o mesmo?</span> <button class="btn small ghost" data-act="pr-join" data-i="${i}">Sim, juntar</button><button class="btn small ghost" data-act="pr-nojoin" data-i="${i}">Não é</button></div>` : ''}
+          </div>`;
+        }).join('')}</section>
+      <p class="tiny muted">Chave ${esc((n.chave || '').replace(/(\d{4})(?=\d)/g, '$1 '))}${n.url ? ` · <a href="${esc(n.url)}" target="_blank" rel="noopener">ver na Sefaz</a>` : ''}</p>
+      <div><button class="btn danger" data-act="pr-del-nota">Apagar esta nota</button></div>`;
+  }
+
+  /* importação */
+  function prMsg(kind, html) { S.pr.msg = kind ? [kind, html] : null; S.pr.busy = kind === 'info'; render(); }
+
+  function saveNota(nota, fonte) {
+    if (!nota.itens.length) throw new Error('Não encontrei os produtos nesta nota.');
+    if (!nota.data) nota.data = today();
+    if (!nota.chave) nota.chave = 'x' + (nota.cnpj || '') + nota.data.replace(/-/g, '') + Math.round((nota.total || 0) * 100);
+    const key = 'nota:' + nota.chave;
+    if (Store.get(key)) { S.pr.nota = nota.chave; prMsg(null); toast('Essa nota já tinha sido importada.'); return; }
+    const cat = clone(catalog());
+    const novos = P.link(cat, nota);
+    nota.fonte = fonte; nota.importedAt = new Date().toISOString();
+    Store.put('produtos', cat);
+    Store.put(key, nota);
+    S.pr.nota = nota.chave; S.pr.msg = null; S.pr.busy = false;
+    S.month = P.monthOf(nota.data);
+    render(); window.scrollTo(0, 0);
+    toast(`Nota importada: ${nota.itens.length} ${nota.itens.length === 1 ? 'item' : 'itens'}${novos ? `, ${novos} produto${novos > 1 ? 's' : ''} novo${novos > 1 ? 's' : ''}` : ''}.`);
+  }
+
+  async function importLink(text) {
+    text = String(text || '').trim();
+    if (!P.isUrl(text)) {
+      const ch = P.chaveFrom(text);
+      return prMsg('err', ch ? 'Esse QR code só tem a chave da nota, sem o link da Sefaz. Tente colar o link que aparece ao ler o QR com a câmera do celular.' : 'Isso não parece o QR code de uma nota fiscal (NFC-e).');
+    }
+    const ch = P.chaveFrom(text);
+    if (ch && Store.get('nota:' + ch)) { S.pr.nota = ch; prMsg(null); toast('Essa nota já tinha sido importada.'); return; }
+    prMsg('info', 'Buscando a nota na Sefaz…');
+    try {
+      const { data, error } = await Store.client.functions.invoke('nfce', { body: { url: text } });
+      if (error) {
+        let m = error.message;
+        try { const b = await error.context.json(); if (b && b.error) m = b.error; } catch (e) { }
+        throw new Error(m);
+      }
+      if (data.error) throw new Error(data.error);
+      const nota = P.parseHtml(data.html, text);
+      if (!nota.chave) nota.chave = ch;
+      if (!nota.itens.length) {
+        console.warn('NFC-e sem itens', data.url, data.html.slice(0, 3000));
+        throw new Error('A Sefaz respondeu, mas não consegui ler os produtos dessa página. Se a nota é muito recente, tente de novo daqui a alguns minutos. Se continuar, me mande o link para eu ajustar a leitura.');
+      }
+      saveNota(nota, 'qr');
+    } catch (e) {
+      console.error(e);
+      prMsg('err', esc(e.message || e));
+    }
+  }
+
+  async function decodeQr(source, w, h) {
+    if ('BarcodeDetector' in window) {
+      try {
+        const det = decodeQr.det || (decodeQr.det = new window.BarcodeDetector({ formats: ['qr_code'] }));
+        const r = await det.detect(source);
+        if (r && r.length) return r[0].rawValue;
+        if (!window.jsQR) return null;
+      } catch (e) { /* cai para o jsQR */ }
+    }
+    if (!window.jsQR) return null;
+    const cv = decodeQr.cv || (decodeQr.cv = document.createElement('canvas'));
+    const sc = Math.min(1, 1200 / Math.max(w, h));
+    cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(source, 0, 0, cv.width, cv.height);
+    const img = cx.getImageData(0, 0, cv.width, cv.height);
+    const r = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+    return r ? r.data : null;
+  }
+
+  async function importFoto(file) {
+    prMsg('info', 'Procurando o QR code na foto…');
+    try {
+      const bmp = await createImageBitmap(file);
+      let t = await decodeQr(bmp, bmp.width, bmp.height);
+      if (!t) {
+        // tenta um recorte do meio, onde o QR costuma estar, em resolução maior
+        const cv = document.createElement('canvas');
+        const s = Math.min(bmp.width, bmp.height) * 0.6;
+        cv.width = cv.height = Math.min(1200, s);
+        cv.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, cv.width, cv.height);
+        t = await decodeQr(cv, cv.width, cv.height);
+      }
+      if (!t) return prMsg('err', 'Não achei o QR code na foto. Tire outra mais de perto, com o QR inteiro e bem iluminado.');
+      importLink(t);
+    } catch (e) { prMsg('err', 'Não consegui abrir a foto: ' + esc(e.message)); }
+  }
+
+  async function importXml(file) {
+    try { saveNota(P.parseXml(await file.text()), 'xml'); } catch (e) { prMsg('err', esc(e.message || e)); }
+  }
+
+  // Câmera: fica fora do #app para não ser apagada a cada redesenho da tela
+  async function openScanner() {
+    const box = document.createElement('div');
+    box.className = 'scanbox';
+    box.innerHTML = `<div class="scanin"><div class="scanv"><video playsinline muted autoplay></video><div class="scanframe"></div></div>
+      <p class="scantxt">Aponte para o QR code no rodapé do cupom</p>
+      <button class="btn ghost" type="button">Cancelar</button></div>`;
+    document.body.appendChild(box);
+    const video = box.querySelector('video');
+    let stream = null, done = false;
+    const close = () => { done = true; if (stream) stream.getTracks().forEach(t => t.stop()); box.remove(); };
+    box.querySelector('button').onclick = close;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream;
+      await video.play();
+    } catch (e) {
+      close();
+      return prMsg('err', 'Não consegui abrir a câmera. Libere o acesso à câmera para este site ou use "Foto do QR".');
+    }
+    const tick = async () => {
+      if (done) return;
+      if (video.readyState >= 2 && video.videoWidth) {
+        const t = await decodeQr(video, video.videoWidth, video.videoHeight).catch(() => null);
+        if (t && !done) { if (navigator.vibrate) navigator.vibrate(60); close(); importLink(t); return; }
+      }
+      setTimeout(tick, 180);
+    };
+    tick();
+  }
+
+  function precosClick(a, d) {
+    const pr = S.pr;
+    switch (a) {
+      case 'pr-scan': openScanner(); return 'stop';
+      case 'pr-prod': pr.back = pr.nota; pr.prod = d.id; pr.nota = null; window.scrollTo(0, 0); return true;
+      case 'pr-nota': if (!Store.get('nota:' + d.id)) return false; pr.nota = d.id; pr.prod = null; pr.back = null; window.scrollTo(0, 0); return true;
+      case 'pr-back': if (pr.prod && pr.back) { pr.nota = pr.back; pr.prod = null; } else { pr.nota = null; pr.prod = null; } pr.back = null; window.scrollTo(0, 0); return true;
+      case 'pr-rename': S.modal = { type: 'pr-rename', id: d.id }; return true;
+      case 'pr-join': case 'pr-nojoin': {
+        const n = clone(Store.get('nota:' + pr.nota)); const it = n.itens[+d.i];
+        if (!it) return false;
+        if (a === 'pr-nojoin') { delete it.sug; Store.put('nota:' + n.chave, n); return true; }
+        const cat = clone(catalog());
+        const from = it.p, to = it.sug;
+        const changed = P.merge(cat, notas().map(x => x.chave === n.chave ? n : clone(x)), from, to);
+        Store.put('produtos', cat);
+        changed.forEach(x => Store.put('nota:' + x.chave, x));
+        if (!changed.some(x => x.chave === n.chave)) Store.put('nota:' + n.chave, n);
+        toast('Produtos juntados.'); return true;
+      }
+      case 'pr-del-nota': ask('Apagar esta nota?', 'Os preços dela saem do histórico. Você pode importar de novo depois.', 'Apagar', () => { Store.remove('nota:' + pr.nota); pr.nota = null; toast('Nota apagada.'); }, true); return 'stop';
+    }
+    return false;
+  }
+
+  function precosSubmit(kind, fd) {
+    if (kind === 'pr-link') { importLink(fd.link); return true; }
+    if (kind === 'pr-rename') {
+      const nome = (fd.nome || '').trim(); if (!nome) return true;
+      const cat = clone(catalog()); if (cat.prods[S.modal.id]) cat.prods[S.modal.id].nome = nome;
+      Store.put('produtos', cat); S.modal = null; render(); return true;
+    }
+    if (kind === 'pr-merge') {
+      if (!fd.to) return true;
+      const cat = clone(catalog());
+      const name = (cat.prods[fd.to] || {}).nome;
+      ask('Juntar os dois produtos?', `Todo o histórico deste produto passa para "${name}".`, 'Juntar', () => {
+        const changed = P.merge(cat, notas().map(clone), fd.from, fd.to);
+        Store.put('produtos', cat);
+        changed.forEach(x => Store.put('nota:' + x.chave, x));
+        S.pr.prod = fd.to; toast('Produtos juntados.');
+      });
+      return true;
+    }
+    return false;
+  }
+
+  function bindPrecos() {
+    const f = $('#prfoto'); if (f) f.onchange = e => { const x = e.target.files[0]; e.target.value = ''; if (x) importFoto(x); };
+    const x = $('#prxml'); if (x) x.onchange = async e => { const fl = e.target.files[0]; e.target.value = ''; if (fl) importXml(fl); };
+    const q = root.querySelector('[data-act="pr-q"]');
+    if (q) q.oninput = () => { S.pr.q = q.value; clearTimeout(bindPrecos.t); bindPrecos.t = setTimeout(() => { render(); const el = root.querySelector('[data-act="pr-q"]'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250); };
+  }
+
   function modalHtml() {
     const m = S.modal;
     let body = '';
@@ -749,6 +1092,12 @@
         <label class="field">Nome<input name="note" value="${esc(l.note || '')}" placeholder="ex.: presente da Veve" autofocus></label>
         <p class="note" style="margin:0">O nome da loja continua guardado. Deixe em branco para voltar a mostrar só a loja.</p>
         <div class="acts"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button class="btn primary">Salvar</button></div></form>`;
+    } else if (m.type === 'pr-rename') {
+      const p = catalog().prods[m.id] || {};
+      body = `<h2>Renomear produto</h2><form data-form="pr-rename" style="display:flex;flex-direction:column;gap:12px">
+        <label class="field">Nome<input name="nome" required value="${esc(p.nome || '')}" autofocus></label>
+        <p class="note" style="margin:0">Use um nome que sirva para todos os supermercados, ex.: "Arroz Tio João 5kg".</p>
+        <div class="acts"><button type="button" class="btn ghost" data-act="close">Cancelar</button><button class="btn primary">Salvar</button></div></form>`;
     } else if (m.type === 'confirm') {
       body = `<h2>${esc(m.title)}</h2><p class="small" style="margin:0">${esc(m.text)}</p><div class="acts"><button class="btn ghost" data-act="close">Cancelar</button><button class="btn ${m.danger ? 'danger' : 'primary'}" data-act="confirm-yes">${esc(m.yes || 'Confirmar')}</button></div>`;
     } else if (m.type === 'pass') {
@@ -773,10 +1122,11 @@
     S.route = NAV.find(n => n[0] === r) || r === 'lancar' ? r : 'painel';
     if (r === 'lancar' && q) { const t = new URLSearchParams(q).get('t'); if (t) S.lancar = { type: t }; }
     if (r !== 'fatura') S.fatKey = null;
+    if (r !== 'precos') { S.pr.prod = null; S.pr.nota = null; }
   }
 
   function render() {
-    const views = { painel: viewPainel, orcamento: viewOrcamento, fatura: viewFatura, parcelas: viewParcelas, investimentos: viewInvest, terceiros: viewTerceiros, ano: viewAno, lancar: viewLancar, ajustes: viewAjustes };
+    const views = { painel: viewPainel, orcamento: viewOrcamento, fatura: viewFatura, parcelas: viewParcelas, investimentos: viewInvest, terceiros: viewTerceiros, ano: viewAno, precos: viewPrecos, lancar: viewLancar, ajustes: viewAjustes };
     const y = window.scrollY;
     const active = document.activeElement && document.activeElement.name;
     root.innerHTML = shell((views[S.route] || viewPainel)());
@@ -790,6 +1140,7 @@
       drop.ondragleave = () => drop.classList.remove('over');
       drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) handlePdf(f); };
     }
+    if (S.route === 'precos') bindPrecos();
     const sl = $('#sharelist');
     if (sl) Store.listShares().then(rows => {
       if (!$('#sharelist')) return;
@@ -818,7 +1169,7 @@
     if (!el) return;
     const a = el.dataset.act;
     if (a === 'bg') { if (e.target === el) { S.modal = null; render(); } return; }
-    if (['remember', 'fat-dest', 'l-item', 'inv'].includes(a)) return; // tratados em change
+    if (['remember', 'fat-dest', 'l-item', 'inv', 'pr-q'].includes(a)) return; // tratados em change
     if (el.tagName === 'A' && a !== 'goto-month' && a !== 'close') return;
     if (el.tagName === 'A' && a === 'close') { S.modal = null; return; }
     e.preventDefault();
@@ -881,7 +1232,7 @@
       case 'del-share': ask('Parar de compartilhar?', `${d.e} deixa de ver e editar suas finanças.`, 'Remover', () => Store.removeShare(d.e).then(() => { toast('Compartilhamento removido.'); render(); }).catch(err => toast(err.message)), true); return;
       case 'change-pass': S.modal = { type: 'pass' }; break;
       case 'logout': ask('Sair deste aparelho?', 'Seus dados continuam guardados no servidor. Para voltar, é só entrar de novo com seu e-mail e senha.', 'Sair', async () => { await Store.signOut(); location.reload(); }); return;
-      default: return;
+      default: { const r = precosClick(a, d); if (r === true) break; return; }
     }
     render();
   }
@@ -919,6 +1270,7 @@
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(form).entries());
     const kind = form.dataset.form;
+    if (precosSubmit(kind, fd)) return;
     if (kind === 'entry') {
       const v = parseNum(fd.value); if (v == null) return toast('Valor inválido.');
       editMonth(S.month, md => { md.entries = md.entries || []; md.entries.push({ id: uid(), itemId: S.sel, value: v, date: fd.date || today(), desc: (fd.desc || '').trim(), via: fd.via, source: 'manual' }); });
