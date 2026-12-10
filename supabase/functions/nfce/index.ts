@@ -31,8 +31,12 @@ Deno.serve(async (req) => {
     if (!allowed(u)) return json({ error: 'Esse link não é de uma Sefaz (.gov.br).' }, 400);
     // Tenta o endereço do QR; se a Sefaz não responder, tenta de novo trocando http/https
     const alt = new URL(u.toString()); alt.protocol = u.protocol === 'https:' ? 'http:' : 'https:';
+    const tries = [u.toString(), alt.toString()];
+    // Pará: a página do QR só carrega um app que busca a nota neste endereço (o mesmo que o navegador usa)
+    const p = u.searchParams.get('p');
+    if (p && u.hostname.endsWith('sefa.pa.gov.br')) tries.unshift('https://app.sefa.pa.gov.br/consulta-nfce-api/api/extranet/qrcode?p=' + encodeURIComponent(p));
     const errs: string[] = [];
-    for (const start of [u.toString(), alt.toString()]) {
+    for (const start of tries) {
       try { return json(await fetchPage(start)); }
       catch (e) {
         const m = (e as Error).name === 'TimeoutError' ? 'tempo esgotado' : ((e as Error).message || String(e));
