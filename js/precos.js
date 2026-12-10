@@ -63,7 +63,12 @@
       if (vu != null || vt != null) nota.itens.push(item(nome, cod, qtd, un, vu, vt));
     });
 
-    // Plano B: lê pelo texto da página
+    // Plano B: lê pelo texto da página (quebrando linha nos blocos)
+    if (!nota.itens.length) {
+      doc.querySelectorAll('br,tr,li,div,p,h1,h2,h3,h4,td').forEach(el => el.insertAdjacentText(el.tagName === 'BR' ? 'afterend' : 'beforeend', '\n'));
+      const alt = parseText(doc.body ? doc.body.textContent : '', url);
+      if (alt.itens.length) nota.itens = alt.itens;
+    }
     if (!nota.itens.length) {
       const re = /([^()]{3,120}?)\s*\(\s*C[óo]digo:\s*([^\s)]+)\s*\)\s*Qtde\.?:\s*([\d.,]+)\s*UN:\s*([A-Za-z]+)\s*Vl\.?\s*Unit\.?:\s*([\d.,]+)\s*Vl\.?\s*Total\s*:?\s*([\d.,]+)/gi;
       let m;
@@ -78,6 +83,30 @@
     nota.total = tot ? num(tot[1]) : null;
     nota.chave = onlyDigits(txt(doc.querySelector('.chave'))) || chaveFrom(body.replace(/(\d{4})\s(?=\d{4})/g, '$1')) || chaveFrom(url);
     if (!nota.total && nota.itens.length) nota.total = r2(nota.itens.reduce((s, i) => s + (i.vt || 0), 0));
+    return nota;
+  }
+
+  // Texto copiado da página da Sefaz (Selecionar tudo › Copiar) e colado no app
+  function parseText(text, url) {
+    const t = String(text || '').replace(/\r/g, '').replace(/ /g, ' ');
+    const nota = { itens: [], url: url || '' };
+    const re = /([^\n()]{2,140}?)\s*\(\s*C[óo]d(?:igo|\.)?\s*:?\s*([^\s)]+)\s*\)\s*Qtde\.?\s*:?\s*([\d.,]+)\s*UN\s*:?\s*([A-Za-z]{1,6})\s*Vl\.?\s*Unit\.?\s*:?\s*([\d.,]+)\s*(?:Vl\.?\s*Total\s*:?\s*([\d.,]+))?/gi;
+    let m;
+    while ((m = re.exec(t))) {
+      const nome = m[1].replace(/^.*\bVl\.?\s*Total\s*:?\s*[\d.,]+\s*/i, '').replace(/^\s*\d{1,3}\s*[-–.)]\s+/, '').trim();
+      nota.itens.push(item(nome, m[2], num(m[3]), m[4], num(m[5]), num(m[6])));
+    }
+    const flat = t.replace(/\s+/g, ' ');
+    const lines = t.split('\n').map(x => x.trim()).filter(Boolean);
+    const ci = lines.findIndex(x => /CNPJ/i.test(x));
+    nota.loja = ci > 0 ? lines[ci - 1].replace(/CNPJ.*$/i, '').trim() : (/^(.{3,80}?)\s+CNPJ/.exec(flat) || [])[1] || '';
+    if (/CONSULTA|NOTA FISCAL|DOCUMENTO AUXILIAR/i.test(nota.loja)) nota.loja = (/([A-Z0-9][A-Z0-9 &.\-]{3,70}?)\s+CNPJ/.exec(flat) || [])[1] || nota.loja;
+    nota.cnpj = onlyDigits((/CNPJ:?\s*([\d./-]{14,18})/.exec(flat) || [])[1]);
+    const em = /Emiss[ãa]o:?\s*(\d{2})\/(\d{2})\/(\d{4})/.exec(flat) || /(\d{2})\/(\d{2})\/(\d{4})\s+\d{2}:\d{2}/.exec(flat);
+    nota.data = em ? `${em[3]}-${em[2]}-${em[1]}` : null;
+    const tot = /Valor a pagar\s*R?\$?:?\s*([\d.,]+)/i.exec(flat) || /Valor total\s*R?\$?:?\s*([\d.,]+)/i.exec(flat);
+    nota.total = tot ? num(tot[1]) : (nota.itens.length ? r2(nota.itens.reduce((s, i) => s + (i.vt || 0), 0)) : null);
+    nota.chave = chaveFrom(flat.replace(/(\d{4})\s(?=\d{4})/g, '$1')) || chaveFrom(url);
     return nota;
   }
 
@@ -253,5 +282,5 @@
     return { n, up, down, v: w ? s / w : null };
   }
 
-  root.Precos = { parseHtml, parseXml, chaveFrom, isUrl, link, merge, findProd, suggest, history, status, judge, basket, normName, prettyName, similar, monthOf };
+  root.Precos = { parseHtml, parseText, parseXml, chaveFrom, isUrl, link, merge, findProd, suggest, history, status, judge, basket, normName, prettyName, similar, monthOf };
 })(window);

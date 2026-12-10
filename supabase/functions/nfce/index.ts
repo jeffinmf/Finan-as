@@ -29,29 +29,49 @@ Deno.serve(async (req) => {
     let u: URL;
     try { u = new URL(String(url || '').trim()); } catch { return json({ error: 'Link inválido.' }, 400); }
     if (!allowed(u)) return json({ error: 'Esse link não é de uma Sefaz (.gov.br).' }, 400);
-    let cur = u.toString();
-    let html = '';
-    for (let i = 0; i < 6; i++) {
-      const r = await fetch(cur, {
-        redirect: 'manual',
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; FinancasApp/1.0)', Accept: 'text/html,*/*' },
-        signal: AbortSignal.timeout(20000),
-      });
-      const loc = r.headers.get('location');
-      if (r.status >= 300 && r.status < 400 && loc) {
-        const nu = new URL(loc, cur);
-        if (!allowed(nu)) return json({ error: 'A Sefaz redirecionou para um endereço desconhecido.' }, 502);
-        cur = nu.toString();
-        continue;
+    // Tenta o endereço do QR; se a Sefaz não responder, tenta de novo trocando http/https
+    const alt = new URL(u.toString()); alt.protocol = u.protocol === 'https:' ? 'http:' : 'https:';
+    const errs: string[] = [];
+    for (const start of [u.toString(), alt.toString()]) {
+      try { return json(await fetchPage(start)); }
+      catch (e) {
+        const m = (e as Error).name === 'TimeoutError' ? 'tempo esgotado' : ((e as Error).message || String(e));
+        errs.push(new URL(start).protocol + ' ' + m);
+        console.error('nfce', u.hostname, start.slice(0, 5), m);
       }
-      const buf = new Uint8Array(await r.arrayBuffer());
-      const ct = r.headers.get('content-type') || '';
-      const cs = /charset=([\w-]+)/i.exec(ct)?.[1] || (/<meta[^>]+charset=["']?([\w-]+)/i.exec(new TextDecoder('latin1').decode(buf.slice(0, 2048)))?.[1]) || 'utf-8';
-      try { html = new TextDecoder(cs).decode(buf); } catch { html = new TextDecoder('utf-8').decode(buf); }
-      return json({ status: r.status, url: cur, html: html.slice(0, 1_500_000) });
     }
-    return json({ error: 'Redirecionamentos demais.' }, 502);
+    return json({ error: 'A Sefaz (' + u.hostname + ') não respondeu: ' + errs.join('; ') }, 502);
   } catch (e) {
-    return json({ error: 'Não consegui falar com a Sefaz: ' + ((e as Error).message || e) }, 502);
+    return json({ error: 'Erro ao buscar a nota: ' + ((e as Error).message || e) }, 502);
   }
 });
+
+async function fetchPage(start: string) {
+  let cur = start;
+  for (let i = 0; i < 6; i++) {
+    const r = await fetch(cur, {
+      redirect: 'manual',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+        Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+        'Accept-Language': 'pt-BR,pt;q=0.9',
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+    const loc = r.headers.get('location');
+    if (r.status >= 300 && r.status < 400 && loc) {
+      const nu = new URL(loc, cur);
+      if (!allowed(nu)) throw new Error('redirecionou para ' + nu.hostname);
+      cur = nu.toString();
+      continue;
+    }
+    const buf = new Uint8Array(await r.arrayBuffer());
+    const ct = r.headers.get('content-type') || '';
+    const cs = /charset=([\w-]+)/i.exec(ct)?.[1] || (/<meta[^>]+charset=["']?([\w-]+)/i.exec(new TextDecoder('latin1').decode(buf.slice(0, 2048)))?.[1]) || 'utf-8';
+    let html = '';
+    try { html = new TextDecoder(cs).decode(buf); } catch { html = new TextDecoder('utf-8').decode(buf); }
+    console.log('nfce ok', new URL(cur).hostname, r.status, html.length);
+    return { status: r.status, url: cur, html: html.slice(0, 1_500_000) };
+  }
+  throw new Error('redirecionamentos demais');
+}
