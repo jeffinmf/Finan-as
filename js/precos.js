@@ -123,8 +123,8 @@
     return nota;
   }
 
-  // Código do favorito: procura a lista na página (ou nas molduras da mesma página) e abre o app com os itens
-  const BOOKMARKLET = "javascript:(()=>{const ds=[document];document.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)ds.push(f.contentDocument)}catch(e){}});const D=ds.find(x=>x.querySelector('#tabResult'));if(!D){alert('A lista de produtos ainda não apareceu. Espere carregar e toque de novo.');return}const q=(e,s)=>((e.querySelector(s)||{}).textContent||'').replace(/\\s+/g,' ').trim();const v=s=>s.replace(/^[^:]*:/,'').trim();const i=[...D.querySelectorAll('#tabResult tr')].map(r=>[q(r,'.txtTit'),q(r,'.RCod').replace(/\\D/g,''),v(q(r,'.Rqtd')),v(q(r,'.RUN')),v(q(r,'.RvlUnit')),q(r,'.valor')]).filter(x=>x[0]);const b=D.body.innerText||D.body.textContent;const n={l:q(D,'#u20'),c:(b.match(/CNPJ:?\\s*([\\d./-]{14,18})/)||[])[1]||'',d:(b.match(/Emiss\\S*:?\\s*(\\d\\d\\/\\d\\d\\/\\d{4})/)||[])[1]||'',t:q(D,'.txtMax'),k:q(D,'.chave').replace(/\\D/g,''),i};location.href='https://jeffinmf.github.io/Finan-as/#/precos?nota='+encodeURIComponent(JSON.stringify(n))})()";
+  // Favorito curto (sem espaços, que o Safari do iPhone estraga ao salvar): carrega js/fav.js na página da nota
+  const BOOKMARKLET = "javascript:void(document.body.appendChild(document.createElement('script')).src='https://jeffinmf.github.io/Finan-as/js/fav.js?v='.concat(Date.now()))";
 
   function item(nome, cod, qtd, un, vu, vt) {
     nome = String(nome || '').replace(/\s+/g, ' ').trim();
