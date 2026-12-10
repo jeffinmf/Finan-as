@@ -31,13 +31,20 @@ Deno.serve(async (req) => {
     if (!allowed(u)) return json({ error: 'Esse link não é de uma Sefaz (.gov.br).' }, 400);
     // Tenta o endereço do QR; se a Sefaz não responder, tenta de novo trocando http/https
     const alt = new URL(u.toString()); alt.protocol = u.protocol === 'https:' ? 'http:' : 'https:';
+    const tries = [u.toString(), alt.toString()];
+    // Pará: a página do QR só carrega um app que busca a nota neste endereço (o mesmo que o navegador usa)
+    const p = u.searchParams.get('p');
+    if (p && u.hostname.endsWith('sefa.pa.gov.br')) {
+      const api = 'app.sefa.pa.gov.br/consulta-nfce-api/api/extranet/qrcode?p=' + encodeURIComponent(p);
+      tries.unshift('https://' + api, 'h1:https://' + api, 'http://' + api);
+    }
     const errs: string[] = [];
-    for (const start of [u.toString(), alt.toString()]) {
+    for (const start of tries) {
       try { return json(await fetchPage(start)); }
       catch (e) {
-        const m = (e as Error).name === 'TimeoutError' ? 'tempo esgotado' : ((e as Error).message || String(e));
-        errs.push(new URL(start).protocol + ' ' + m);
-        console.error('nfce', u.hostname, start.slice(0, 5), m);
+        const m = (e as Error).name === 'TimeoutError' ? 'tempo esgotado' : ((e as Error).message || String(e)).slice(0, 160);
+        errs.push(start.slice(0, 40) + ': ' + m);
+        console.error('nfce', start.slice(0, 50), m);
       }
     }
     return json({ error: 'A Sefaz (' + u.hostname + ') não respondeu: ' + errs.join('; ') }, 502);
@@ -46,18 +53,31 @@ Deno.serve(async (req) => {
   }
 });
 
+let h1: unknown = null;
+function http1() {
+  // deno-lint-ignore no-explicit-any
+  const D = Deno as any;
+  if (!h1 && D.createHttpClient) { try { h1 = D.createHttpClient({ http2: false }); } catch (e) { console.error('h1', String(e)); } }
+  return h1;
+}
+
 async function fetchPage(start: string) {
-  let cur = start;
+  const useH1 = start.startsWith('h1:');
+  let cur = useH1 ? start.slice(3) : start;
   for (let i = 0; i < 6; i++) {
-    const r = await fetch(cur, {
+    const isApi = cur.includes('/consulta-nfce-api/');
+    const init: Record<string, unknown> = {
       redirect: 'manual',
       headers: {
         'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
-        Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+        Accept: isApi ? 'application/json, text/plain, */*' : 'text/html,application/xhtml+xml,*/*;q=0.8',
         'Accept-Language': 'pt-BR,pt;q=0.9',
+        ...(isApi ? { Referer: 'https://app.sefa.pa.gov.br/consulta-nfce/', 'X-Requested-With': 'XMLHttpRequest' } : {}),
       },
-      signal: AbortSignal.timeout(30000),
-    });
+      signal: AbortSignal.timeout(isApi ? 15000 : 25000),
+    };
+    if (useH1 && http1()) init.client = http1();
+    const r = await fetch(cur, init as RequestInit);
     const loc = r.headers.get('location');
     if (r.status >= 300 && r.status < 400 && loc) {
       const nu = new URL(loc, cur);

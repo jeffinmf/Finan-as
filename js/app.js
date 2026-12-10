@@ -61,7 +61,7 @@
     fatKey: null,    // fatura aberta
     fatOpen: { rev: true },
     lancar: { type: 'despesa' },
-    pr: { q: '', prod: null, nota: null, msg: null, busy: false, fail: null },
+    pr: { q: '', prod: null, nota: null, msg: null, busy: false, fail: null, atalho: false },
     year: null,
     modal: null,
     remember: true
@@ -757,12 +757,25 @@
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <h2 style="flex:1;min-width:200px">Importar nota do supermercado</h2><div class="prbtns">
         <button class="btn primary" data-act="pr-scan" ${pr.busy ? 'disabled' : ''}>${ic('M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8h3v3H7zM14 8h3v3h-3zM7 14h3v3H7zM14 14h3v3h-3z', 18)}Ler QR code</button>
+        <button class="btn ghost" data-act="pr-paste" ${pr.busy ? 'disabled' : ''}>Colar nota</button>
         <label class="btn ghost" ${pr.busy ? 'style="opacity:.5;pointer-events:none"' : ''}>Foto do QR<input type="file" accept="image/*" id="prfoto" class="sr"></label>
         <label class="btn ghost" ${pr.busy ? 'style="opacity:.5;pointer-events:none"' : ''}>XML<input type="file" accept=".xml,text/xml,application/xml" id="prxml" class="sr"></label>
       </div></div>
       <form data-form="pr-link" style="display:flex;gap:8px"><input class="inp" style="flex:1;min-width:0" name="link" placeholder="ou cole aqui o link do QR code da nota" autocomplete="off"><button class="btn ghost" ${pr.busy ? 'disabled' : ''}>Buscar</button></form>
-      ${pr.msg ? `<div class="banner ${pr.msg[0]}">${pr.msg[1]}</div>` : ''}
-      <details ${pr.fail ? 'open' : ''} class="planb"><summary class="small" style="font-weight:700;cursor:pointer">${pr.fail ? 'Plano B: importar pelo texto da página da Sefaz' : 'A Sefaz não respondeu? Importar pelo texto da página'}</summary>
+      ${pr.msg ? `<div class="banner ${pr.msg[0]}"><span>${pr.msg[1]}</span></div>` : ''}
+      <details ${pr.atalho ? 'open' : ''} class="planb"><summary class="small" style="font-weight:700;cursor:pointer">Notas do Pará: atalho do iPhone que lê o QR e busca a nota</summary>
+        <p class="small muted" style="margin:10px 0 6px">Instale uma vez no app Atalhos do iPhone. Depois é só rodar o atalho, apontar para o QR e voltar aqui em <b>Colar nota</b>.</p>
+        <ol class="small" style="margin:0 0 6px;padding-left:20px;line-height:1.7">
+          <li>Abra o app <b>Atalhos</b>, toque em <b>+</b> e dê o nome <b>Nota Finanças</b>.</li>
+          <li>Adicione <b>Escanear Código QR</b> (em inglês: Scan QR or Barcode).</li>
+          <li>Adicione <b>Substituir Texto</b>, ligue <b>Expressão Regular</b>. Em Localizar: <code class="cp">^https?://[^?]*sefa\\.pa\\.gov\\.br[^?]*\\?p=</code> Em Substituir por: <code class="cp">https://app.sefa.pa.gov.br/consulta-nfce-api/api/extranet/qrcode?p=</code></li>
+          <li>Adicione outro <b>Substituir Texto</b> (sem expressão regular): Localizar <code class="cp">|</code> e Substituir por <code class="cp">%7C</code>.</li>
+          <li>Adicione <b>Obter Conteúdo do URL</b> (usa o texto do passo anterior).</li>
+          <li>Adicione <b>Copiar para Área de Transferência</b>.</li>
+          <li>Adicione <b>Mostrar Notificação</b> com o texto: Nota copiada, abra o Finanças e toque em Colar nota.</li></ol>
+        <p class="tiny muted" style="margin:0">Dica: em Ajustes › Acessibilidade › Toque › Toque Atrás, dá para rodar o atalho com dois toquinhos atrás do iPhone.</p>
+      </details>
+      <details ${pr.fail && !pr.atalho ? 'open' : ''} class="planb"><summary class="small" style="font-weight:700;cursor:pointer">${pr.fail ? 'Plano B: importar pelo texto da página da Sefaz' : 'A Sefaz não respondeu? Importar pelo texto da página'}</summary>
         <ol class="small" style="margin:10px 0;padding-left:20px;line-height:1.6">
           <li>${pr.fail ? `<a href="${esc(pr.fail)}" target="_blank" rel="noopener"><b>Abra a nota na Sefaz</b></a>` : 'Abra o link do QR code no navegador'} e espere aparecer a lista de produtos.</li>
           <li>Toque e segure no texto, escolha <b>Selecionar tudo</b> e depois <b>Copiar</b> (no PC: Ctrl+A e Ctrl+C).</li>
@@ -888,6 +901,8 @@
     }
     const ch = P.chaveFrom(text);
     if (ch && Store.get('nota:' + ch)) { S.pr.nota = ch; prMsg(null); toast('Essa nota já tinha sido importada.'); return; }
+    // A Sefaz do Pará recusa pedidos que vêm de servidores: a nota tem que ser buscada pelo próprio celular (atalho)
+    if (/sefa\.pa\.gov\.br/i.test(text)) { S.pr.fail = text; S.pr.atalho = true; return prMsg('warn', 'Nota do Pará: a Sefaz do Pará só entrega a nota para o próprio celular. Use o atalho <b>Nota Finanças</b> do iPhone (veja abaixo como instalar) e depois toque em <b>Colar nota</b>.'); }
     S.pr.fail = null;
     prMsg('info', 'Buscando a nota na Sefaz… pode levar até um minuto.');
     try {
@@ -989,6 +1004,7 @@
     const pr = S.pr;
     switch (a) {
       case 'pr-scan': openScanner(); return 'stop';
+      case 'pr-paste': pasteNota(); return 'stop';
       case 'pr-prod': pr.back = pr.nota; pr.prod = d.id; pr.nota = null; window.scrollTo(0, 0); return true;
       case 'pr-nota': if (!Store.get('nota:' + d.id)) return false; pr.nota = d.id; pr.prod = null; pr.back = null; window.scrollTo(0, 0); return true;
       case 'pr-back': if (pr.prod && pr.back) { pr.nota = pr.back; pr.prod = null; } else { pr.nota = null; pr.prod = null; } pr.back = null; window.scrollTo(0, 0); return true;
@@ -1012,14 +1028,7 @@
 
   function precosSubmit(kind, fd) {
     if (kind === 'pr-link') { importLink(fd.link); return true; }
-    if (kind === 'pr-text') {
-      const nota = P.parseText(fd.txt, S.pr.fail || '');
-      if (!nota.itens.length) { prMsg('err', 'Não encontrei produtos nesse texto. Confira se copiou a página inteira, com a lista de itens.'); return true; }
-      if (!nota.chave && S.pr.fail) nota.chave = P.chaveFrom(S.pr.fail);
-      S.pr.fail = null;
-      try { saveNota(nota, 'texto'); } catch (e) { prMsg('err', esc(e.message)); }
-      return true;
-    }
+    if (kind === 'pr-text') { importPasted(fd.txt); return true; }
     if (kind === 'pr-rename') {
       const nome = (fd.nome || '').trim(); if (!nome) return true;
       const cat = clone(catalog()); if (cat.prods[S.modal.id]) cat.prods[S.modal.id].nome = nome;
@@ -1038,6 +1047,27 @@
       return true;
     }
     return false;
+  }
+
+  // Texto ou HTML colado (do plano B ou do atalho do iPhone que busca a nota na Sefaz)
+  function importPasted(txt) {
+    txt = String(txt || '');
+    const nota = /<(table|span|div|tr)\b/i.test(txt) ? P.parseHtml(txt, S.pr.fail || '') : P.parseText(txt, S.pr.fail || '');
+    if (!nota.itens.length) return prMsg('err', 'Não encontrei produtos no que foi colado. Leia o QR de novo pelo atalho, ou copie a página inteira da nota, com a lista de itens.');
+    if (!nota.chave && S.pr.fail) nota.chave = P.chaveFrom(S.pr.fail);
+    S.pr.fail = null; S.pr.atalho = false;
+    try { saveNota(nota, 'texto'); } catch (e) { prMsg('err', esc(e.message)); }
+  }
+
+  async function pasteNota() {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (!t || !t.trim()) return prMsg('err', 'A área de transferência está vazia. Rode o atalho "Nota Finanças" de novo.');
+      importPasted(t);
+    } catch (e) {
+      prMsg('err', 'O navegador não deixou ler a área de transferência. Toque e segure no campo do plano B, escolha Colar e toque em Ler texto.');
+      S.pr.fail = S.pr.fail || ''; render();
+    }
   }
 
   function bindPrecos() {
