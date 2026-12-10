@@ -110,6 +110,22 @@
     return nota;
   }
 
+  // Nota enviada pelo favorito "Enviar ao Finanças" (roda na página da Sefaz e manda os itens no endereço)
+  function fromCompact(o) {
+    const nota = { itens: [], url: '' };
+    (o.i || []).forEach(x => { if (x && x[0]) nota.itens.push(item(x[0], x[1], num(x[2]), x[3], num(x[4]), num(x[5]))); });
+    nota.loja = String(o.l || '').trim();
+    nota.cnpj = onlyDigits(o.c);
+    const d = /(\d{2})\/(\d{2})\/(\d{4})/.exec(o.d || '');
+    nota.data = d ? `${d[3]}-${d[2]}-${d[1]}` : null;
+    nota.total = num(o.t) || (nota.itens.length ? r2(nota.itens.reduce((s, i) => s + (i.vt || 0), 0)) : null);
+    nota.chave = /^\d{44}$/.test(o.k || '') ? o.k : null;
+    return nota;
+  }
+
+  // Código do favorito: procura a lista na página (ou nas molduras da mesma página) e abre o app com os itens
+  const BOOKMARKLET = "javascript:(()=>{const ds=[document];document.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)ds.push(f.contentDocument)}catch(e){}});const D=ds.find(x=>x.querySelector('#tabResult'));if(!D){alert('A lista de produtos ainda não apareceu. Espere carregar e toque de novo.');return}const q=(e,s)=>((e.querySelector(s)||{}).textContent||'').replace(/\\s+/g,' ').trim();const v=s=>s.replace(/^[^:]*:/,'').trim();const i=[...D.querySelectorAll('#tabResult tr')].map(r=>[q(r,'.txtTit'),q(r,'.RCod').replace(/\\D/g,''),v(q(r,'.Rqtd')),v(q(r,'.RUN')),v(q(r,'.RvlUnit')),q(r,'.valor')]).filter(x=>x[0]);const b=D.body.innerText||D.body.textContent;const n={l:q(D,'#u20'),c:(b.match(/CNPJ:?\\s*([\\d./-]{14,18})/)||[])[1]||'',d:(b.match(/Emiss\\S*:?\\s*(\\d\\d\\/\\d\\d\\/\\d{4})/)||[])[1]||'',t:q(D,'.txtMax'),k:q(D,'.chave').replace(/\\D/g,''),i};location.href='https://jeffinmf.github.io/Finan-as/#/precos?nota='+encodeURIComponent(JSON.stringify(n))})()";
+
   function item(nome, cod, qtd, un, vu, vt) {
     nome = String(nome || '').replace(/\s+/g, ' ').trim();
     un = String(un || 'UN').toUpperCase().trim();
@@ -282,5 +298,5 @@
     return { n, up, down, v: w ? s / w : null };
   }
 
-  root.Precos = { parseHtml, parseText, parseXml, chaveFrom, isUrl, link, merge, findProd, suggest, history, status, judge, basket, normName, prettyName, similar, monthOf };
+  root.Precos = { BOOKMARKLET, fromCompact, parseHtml, parseText, parseXml, chaveFrom, isUrl, link, merge, findProd, suggest, history, status, judge, basket, normName, prettyName, similar, monthOf };
 })(window);

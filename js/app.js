@@ -51,6 +51,14 @@
     ['investimentos', 'Investimentos'], ['terceiros', 'Contas de terceiros'], ['precos', 'Preços'], ['ano', 'Visão anual'], ['ajustes', 'Ajustes']
   ];
 
+  // Nota vinda do favorito "Enviar ao Finanças": guarda antes do login e limpa o endereço
+  (function () {
+    const m = /[?&]nota=([^&]*)/.exec(location.hash);
+    if (!m) return;
+    try { sessionStorage.setItem('fin.notaIn', decodeURIComponent(m[1])); } catch (e) { }
+    history.replaceState(null, '', location.pathname + '#/precos');
+  })();
+
   /* ---------- estado ---------- */
   const now = new Date();
   const S = {
@@ -761,7 +769,16 @@
         <label class="btn ghost" ${pr.busy ? 'style="opacity:.5;pointer-events:none"' : ''}>XML<input type="file" accept=".xml,text/xml,application/xml" id="prxml" class="sr"></label>
       </div></div>
       <form data-form="pr-link" style="display:flex;gap:8px"><input class="inp" style="flex:1;min-width:0" name="link" placeholder="ou cole aqui o link do QR code da nota" autocomplete="off"><button class="btn ghost" ${pr.busy ? 'disabled' : ''}>Buscar</button></form>
-      ${pr.msg ? `<div class="banner ${pr.msg[0]}">${pr.msg[1]}</div>` : ''}
+      ${pr.msg ? `<div class="banner ${pr.msg[0]}"><span>${pr.msg[1]}</span></div>` : ''}
+      <details class="planb"><summary class="small" style="font-weight:700;cursor:pointer">Notas do Pará: favorito "Enviar ao Finanças" no Safari</summary>
+        <p class="small muted" style="margin:10px 0 6px">A Sefaz do Pará só mostra a nota no próprio celular. Com este favorito, você lê o QR com a câmera do iPhone, a nota abre no Safari e um toque no favorito manda os produtos para cá.</p>
+        <p class="small" style="margin:0 0 6px"><b>Para criar (uma vez só):</b></p>
+        <ol class="small" style="margin:0 0 8px;padding-left:20px;line-height:1.7">
+          <li>Toque em <button type="button" class="btn small ghost" data-act="pr-copybm">Copiar código do favorito</button></li>
+          <li>No Safari, nesta página, toque em <b>Compartilhar</b> › <b>Adicionar Favorito</b>, troque o nome para <b>Enviar ao Finanças</b> e salve.</li>
+          <li>Abra os <b>Favoritos</b> (ícone do livro) › <b>Editar</b> › toque em <b>Enviar ao Finanças</b>, apague o endereço, cole o código e toque em OK.</li></ol>
+        <p class="small" style="margin:0"><b>No mercado:</b> aponte a câmera do iPhone para o QR, abra no Safari, espere a lista de produtos e toque em Favoritos › <b>Enviar ao Finanças</b>.</p>
+      </details>
       <details ${pr.fail ? 'open' : ''} class="planb"><summary class="small" style="font-weight:700;cursor:pointer">${pr.fail ? 'Plano B: importar pelo texto da página da Sefaz' : 'A Sefaz não respondeu? Importar pelo texto da página'}</summary>
         <ol class="small" style="margin:10px 0;padding-left:20px;line-height:1.6">
           <li>${pr.fail ? `<a href="${esc(pr.fail)}" target="_blank" rel="noopener"><b>Abra a nota na Sefaz</b></a>` : 'Abra o link do QR code no navegador'} e espere aparecer a lista de produtos.</li>
@@ -888,6 +905,7 @@
     }
     const ch = P.chaveFrom(text);
     if (ch && Store.get('nota:' + ch)) { S.pr.nota = ch; prMsg(null); toast('Essa nota já tinha sido importada.'); return; }
+    if (/sefa\.pa\.gov\.br/i.test(text)) return prMsg('warn', `Nota do Pará: a Sefaz do Pará só mostra a nota no próprio celular. <a href="${esc(text)}" target="_blank" rel="noopener"><b>Abra a nota no Safari</b></a>, espere a lista de produtos e toque no favorito <b>Enviar ao Finanças</b> (veja abaixo como criar).`);
     S.pr.fail = null;
     prMsg('info', 'Buscando a nota na Sefaz… pode levar até um minuto.');
     try {
@@ -989,6 +1007,12 @@
     const pr = S.pr;
     switch (a) {
       case 'pr-scan': openScanner(); return 'stop';
+      case 'pr-copybm': {
+        const done = () => toast('Código copiado. Agora crie o favorito no Safari.');
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(P.BOOKMARKLET).then(done).catch(() => { prompt('Copie o código:', P.BOOKMARKLET); });
+        else prompt('Copie o código:', P.BOOKMARKLET);
+        return 'stop';
+      }
       case 'pr-prod': pr.back = pr.nota; pr.prod = d.id; pr.nota = null; window.scrollTo(0, 0); return true;
       case 'pr-nota': if (!Store.get('nota:' + d.id)) return false; pr.nota = d.id; pr.prod = null; pr.back = null; window.scrollTo(0, 0); return true;
       case 'pr-back': if (pr.prod && pr.back) { pr.nota = pr.back; pr.prod = null; } else { pr.nota = null; pr.prod = null; } pr.back = null; window.scrollTo(0, 0); return true;
@@ -1038,6 +1062,18 @@
       return true;
     }
     return false;
+  }
+
+  function importIncoming() {
+    let raw = null;
+    try { raw = sessionStorage.getItem('fin.notaIn'); sessionStorage.removeItem('fin.notaIn'); } catch (e) { }
+    if (!raw) return;
+    try {
+      const nota = P.fromCompact(JSON.parse(raw));
+      if (!nota.itens.length) throw new Error('A nota chegou sem produtos. Espere a lista aparecer na página da Sefaz e toque no favorito de novo.');
+      S.route = 'precos';
+      saveNota(nota, 'favorito');
+    } catch (e) { S.route = 'precos'; prMsg('err', esc(e.message || e)); }
   }
 
   function bindPrecos() {
@@ -1476,6 +1512,7 @@
       if (what === 'remote') { clearTimeout(rt); rt = setTimeout(() => { const ae = document.activeElement; if (S.modal || (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) return; render(); }, 300); }
     });
     render();
+    importIncoming();
     if (!ks.length) toast('Bem-vindo! Carregue os dados iniciais em Ajustes.');
   }
 
