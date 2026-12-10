@@ -61,7 +61,7 @@
     fatKey: null,    // fatura aberta
     fatOpen: { rev: true },
     lancar: { type: 'despesa' },
-    pr: { q: '', prod: null, nota: null, msg: null, busy: false },
+    pr: { q: '', prod: null, nota: null, msg: null, busy: false, fail: null },
     year: null,
     modal: null,
     remember: true
@@ -762,6 +762,14 @@
       </div></div>
       <form data-form="pr-link" style="display:flex;gap:8px"><input class="inp" style="flex:1;min-width:0" name="link" placeholder="ou cole aqui o link do QR code da nota" autocomplete="off"><button class="btn ghost" ${pr.busy ? 'disabled' : ''}>Buscar</button></form>
       ${pr.msg ? `<div class="banner ${pr.msg[0]}">${pr.msg[1]}</div>` : ''}
+      <details ${pr.fail ? 'open' : ''} class="planb"><summary class="small" style="font-weight:700;cursor:pointer">${pr.fail ? 'Plano B: importar pelo texto da página da Sefaz' : 'A Sefaz não respondeu? Importar pelo texto da página'}</summary>
+        <ol class="small" style="margin:10px 0;padding-left:20px;line-height:1.6">
+          <li>${pr.fail ? `<a href="${esc(pr.fail)}" target="_blank" rel="noopener"><b>Abra a nota na Sefaz</b></a>` : 'Abra o link do QR code no navegador'} e espere aparecer a lista de produtos.</li>
+          <li>Toque e segure no texto, escolha <b>Selecionar tudo</b> e depois <b>Copiar</b> (no PC: Ctrl+A e Ctrl+C).</li>
+          <li>Volte aqui, cole no campo abaixo e toque em Ler texto.</li></ol>
+        <form data-form="pr-text" style="display:flex;flex-direction:column;gap:8px"><textarea class="inp" name="txt" rows="4" style="padding:10px 12px" placeholder="Cole aqui o texto da página da nota"></textarea>
+          <div><button class="btn ghost">Ler texto</button></div></form>
+      </details>
     </section>`;
   }
 
@@ -880,7 +888,8 @@
     }
     const ch = P.chaveFrom(text);
     if (ch && Store.get('nota:' + ch)) { S.pr.nota = ch; prMsg(null); toast('Essa nota já tinha sido importada.'); return; }
-    prMsg('info', 'Buscando a nota na Sefaz…');
+    S.pr.fail = null;
+    prMsg('info', 'Buscando a nota na Sefaz… pode levar até um minuto.');
     try {
       const { data, error } = await Store.client.functions.invoke('nfce', { body: { url: text } });
       if (error) {
@@ -898,7 +907,8 @@
       saveNota(nota, 'qr');
     } catch (e) {
       console.error(e);
-      prMsg('err', esc(e.message || e));
+      S.pr.fail = text;
+      prMsg('err', esc(e.message || e) + '<br>Use o plano B logo abaixo.');
     }
   }
 
@@ -1002,6 +1012,14 @@
 
   function precosSubmit(kind, fd) {
     if (kind === 'pr-link') { importLink(fd.link); return true; }
+    if (kind === 'pr-text') {
+      const nota = P.parseText(fd.txt, S.pr.fail || '');
+      if (!nota.itens.length) { prMsg('err', 'Não encontrei produtos nesse texto. Confira se copiou a página inteira, com a lista de itens.'); return true; }
+      if (!nota.chave && S.pr.fail) nota.chave = P.chaveFrom(S.pr.fail);
+      S.pr.fail = null;
+      try { saveNota(nota, 'texto'); } catch (e) { prMsg('err', esc(e.message)); }
+      return true;
+    }
     if (kind === 'pr-rename') {
       const nome = (fd.nome || '').trim(); if (!nome) return true;
       const cat = clone(catalog()); if (cat.prods[S.modal.id]) cat.prods[S.modal.id].nome = nome;
