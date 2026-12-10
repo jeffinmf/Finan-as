@@ -1,0 +1,11 @@
+name: teste-sefa-pa
+on: { push: { branches: [claude/teste-sefa-pa] } }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -s https://ipinfo.io/org || true; echo
+          for u in "https://app.sefa.pa.gov.br/consulta-nfce-api/api/extranet/qrcode?p=1" "https://appnfc.sefa.pa.gov.br/portal/view/consultas/nfce/nfceForm.seam?p=1"; do
+            curl -s -m 25 -o /tmp/o -w "$u -> %{http_code} %{time_total}s\n" -A "Mozilla/5.0" "$u" || echo "$u -> FALHOU $?"; head -c 200 /tmp/o 2>/dev/null; echo
+          done
