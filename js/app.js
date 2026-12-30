@@ -324,7 +324,7 @@
             return `<tr style="cursor:pointer" data-act="open-fat" data-key="${esc(f.key)}"><td>${M.monthLabel(f.month)}</td><td style="text-transform:capitalize">${esc(f.bank)}</td><td class="r num">${brl(f.total != null ? f.total : f.sum)}</td><td>${f.status === 'confirmed' ? '<span class="chip ok">Lançada</span>' : '<span class="chip warn">Rascunho</span>'} ${rev ? `<span class="chip over">${rev} para revisar</span>` : ''}</td></tr>`;
           }).join('')}</tbody></table>` : '<p class="empty">Nenhuma fatura ainda.</p>'}
       </section>
-      <p class="note">A fatura que vence num mês entra no orçamento desse mês (a de vencimento 05/12 vai para dezembro). O pagamento da fatura anterior é ignorado. Sicoob: a leitura ainda é experimental, porque não tive uma fatura de exemplo. Se algo sair errado, me mande o PDF que eu ajusto.</p>`;
+      <p class="note">A fatura que vence num mês entra no orçamento desse mês (a de vencimento 05/12 vai para dezembro). O pagamento da fatura anterior é ignorado. Se algo sair diferente do PDF, me mande o arquivo que eu ajusto.</p>`;
   }
 
   async function handlePdf(file) {

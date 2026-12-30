@@ -1,4 +1,4 @@
-/* Leitura de faturas em PDF (Sicredi e, de forma experimental, Sicoob) e
+/* Leitura de faturas em PDF (Sicredi e Sicoob) e
    classificação de cada compra num item do orçamento.
    Funciona no navegador (window.Fatura) e no Node (module.exports), para testes. */
 (function (root) {
@@ -55,6 +55,7 @@
 
   function detectBank(rows) {
     const all = rows.map(r => r.text).join('\n');
+    if (/lan[cç]amentos\s*-\s*sicoob/i.test(all)) return 'sicoob';
     if (/sicredi/i.test(all)) return 'sicredi';
     if (/sicoob|bancoob/i.test(all)) return 'sicoob';
     return 'desconhecido';
@@ -123,7 +124,77 @@
     return out;
   }
 
-  /* ---------- Sicoob (experimental: leitura genérica) ---------- */
+  /* ---------- Sicoob ---------- */
+
+  // "05 MAR  LOJA  CIDADE  R$ 10,00": data com o mês por extenso e sem ano, sem hora.
+  const DATA_SICOOB = /^(\d{1,2})\s+(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b/i;
+  const TX_SICOOB = /^(\d{1,2})\s+(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\s+(.+?)\s*(-?)\s*R\$\s*(-?)\s*([\d.]+,\d{2})\s*(-?)$/i;
+
+  function parseSicoob(rows) {
+    const out = { bank: 'sicoob', due: null, total: null, cards: [], lines: [], warnings: [] };
+    const all = rows.map(r => r.text).join('\n');
+    let m = all.match(/vencimento\s+(\d{1,2})\s+(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*\s+(\d{4})/i);
+    if (m) out.due = `${m[3]}-${String(MESES[m[2].toLowerCase()]).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    m = all.match(/valor total de\s+R\$\s*([\d.]+,\d{2})/i) || all.match(/^saldo total\s+=\s*([\d.]+,\d{2})/im);
+    if (m) out.total = parseValor(m[1]);
+    const dueY = out.due ? +out.due.slice(0, 4) : new Date().getFullYear();
+    const dueM = out.due ? +out.due.slice(5, 7) : 12;
+    // o nome do titular vem na linha logo acima de "REF 01 MAR A 31 MAR"
+    const ref = rows.findIndex(r => /^REF\s+\d/i.test(r.text));
+    const titular = ref > 0 ? rows[ref - 1].text.split(' ')[0].toUpperCase() : '';
+
+    let dentro = false, card = null, cidadeX = null;
+    for (const r of rows) {
+      const t = r.text;
+      if (/^lan[cç]amentos\b/i.test(t)) { dentro = true; continue; }
+      if (/^veja como voc[eê] usou/i.test(t)) { dentro = false; continue; }
+      if (!dentro) continue;
+      if (/^data\s+descri/i.test(t)) {
+        const h = r.items.find(i => /^cidade$/i.test(i.str.trim()));
+        cidadeX = h ? h.x : null;
+        continue;
+      }
+      if (DATA_SICOOB.test(t)) {
+        const tx = t.match(TX_SICOOB);
+        if (!tx) { out.warnings.push('Não consegui ler esta linha da fatura: ' + t); continue; }
+        const [, dd, mon, mid, n1, n2, val, n3] = tx;
+        const neg = n1 || n2 || n3;
+        // separa a cidade pela posição da coluna (o texto dela é centralizado)
+        let city = '';
+        if (cidadeX != null) {
+          city = r.items.filter(i => i.x + (i.w || 0) / 2 >= cidadeX && !/R\$|^[-\d.,\s]+$/.test(i.str)).map(i => i.str.trim()).join(' ').replace(/\s+/g, ' ').trim();
+        }
+        let desc = mid.trim();
+        if (city && desc.length > city.length && desc.endsWith(city)) desc = desc.slice(0, -city.length).trim();
+        else city = '';
+        if (/^(pagamento|pgto)\b/i.test(desc) && (neg || /fatura|recebid|efetuad/i.test(desc))) continue;
+        let parc = null;
+        const pm = desc.match(/\s(?:parc(?:ela)?\.?\s*)?(\d{1,2})\s*\/\s*(\d{1,2})$/i);
+        if (pm && +pm[1] >= 1 && +pm[1] <= +pm[2]) { parc = { n: +pm[1], total: +pm[2] }; desc = desc.slice(0, pm.index).trim(); }
+        const mes = MESES[mon.toLowerCase()];
+        const ano = mes > dueM ? dueY - 1 : dueY;
+        out.lines.push({
+          date: `${ano}-${String(mes).padStart(2, '0')}-${dd.padStart(2, '0')}`, hora: '', desc, city, canal: '', parc,
+          value: round2(parseValor(val) * (neg ? -1 : 1)), card: card ? card.final : '', cardTipo: card ? card.tipo : ''
+        });
+        continue;
+      }
+      let c = t.match(/^total de\s.*R\$\s*(-?)\s*([\d.]+,\d{2})$/i);
+      if (c) { if (card) card.total = parseValor(c[2]) * (c[1] ? -1 : 1); continue; }
+      c = t.match(/^(\D+?)\s+(\d{4})$/); // "NOME DO PORTADOR 1234"
+      if (c) {
+        card = out.cards.find(x => x.final === c[2]);
+        if (!card) {
+          card = { final: c[2], tipo: !titular || c[1].split(' ')[0].toUpperCase() === titular ? 'Titular' : 'Adicional', nome: c[1].trim(), total: null };
+          out.cards.push(card);
+        }
+      }
+    }
+    finish(out);
+    return out;
+  }
+
+  /* ---------- Outros layouts (leitura genérica) ---------- */
 
   const TX_GENERIC = /^(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\s+(.+?)\s+(-?)\s*(?:R\$\s*)?(-?[\d.]+,\d{2})\s*(-|D|C)?$/i;
 
@@ -187,6 +258,10 @@
     const rows = buildRows(pages);
     const bank = detectBank(rows);
     if (bank === 'sicredi') return parseSicredi(rows);
+    if (bank === 'sicoob') {
+      const p = parseSicoob(rows);
+      if (p.lines.length) return p;
+    }
     return parseGenerico(rows, bank);
   }
 
