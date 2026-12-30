@@ -3,7 +3,7 @@
 App pessoal de orçamento mensal (PC, celular e tablet). Uso pessoal, não comercial.
 
 - **Orçamento** por mês, com itens fixos e variáveis, plano x realizado e parcelas que avançam sozinhas.
-- **Importar fatura** em PDF (Sicredi; Sicoob em modo experimental): lê as compras, coloca cada uma no item do orçamento e deixa para revisar o que não reconhecer. Aprende as lojas que você escolhe.
+- **Importar fatura** em PDF (Sicredi e Sicoob): lê as compras, coloca cada uma no item do orçamento e deixa para revisar o que não reconhecer. Aprende as lojas que você escolhe.
 - **Dividir compra** com outra pessoa e **contas de terceiros** (quem te deve, com botão de cobrança por WhatsApp).
 - **Renda** lançada à mão, **investimentos** por classe e **visão anual**.
 - Dados no Supabase, sincronizados entre aparelhos. Funciona sem internet por um tempo e envia quando a conexão volta.
